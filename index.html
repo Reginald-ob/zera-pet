@@ -636,48 +636,320 @@
 
                 <div class="bg-white p-8 md:p-12 rounded-3xl border border-zera-tan/20 shadow-sm relative">
                     
-                    <!-- Step 1: 環境評估與基本資料 -->
-                    <div id="groom-step-1" class="block animate-fade-in">
-                        <div class="flex justify-between items-center mb-6 border-b border-zera-tan/10 pb-4">
-                            <h3 class="font-serif text-lg tracking-widest uppercase">Environment Assessment</h3>
-                            <button type="button" id="groom-autofill-btn" class="text-xs bg-zera-charcoal text-zera-cream px-4 py-1.5 rounded-full tracking-widest hover:bg-zera-tan transition-colors hidden shadow-sm">
-                                一鍵帶入上次設定
+                    <!-- 第一階段：完整服務與環境評估 -->
+                    <div id="grooming-step-1" class="block space-y-8 animate-fade-in">
+                        <div class="flex flex-wrap justify-between items-center gap-3 border-b border-zera-tan/10 pb-4">
+                            <h3 class="font-serif text-lg tracking-widest uppercase">Assessment / 服務與環境評估表單</h3>
+                            <button type="button" id="grooming-autofill-btn" class="text-xs bg-zera-tan/10 text-zera-tan hover:bg-zera-tan hover:text-white px-4 py-2 rounded-full transition-colors font-bold tracking-widest">
+                                帶入上次預約資料
                             </button>
                         </div>
-                        <form id="groom-env-form" class="space-y-6">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div>
-                                    <label class="block text-xs tracking-widest mb-2 font-serif text-zera-black/70">預約寵物數量 (貓/狗)</label>
-                                    <input type="number" id="groom-pet-count" min="1" max="5" required class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-zera-black focus:outline-none focus:border-zera-tan" placeholder="例如：2">
-                                </div>
-                                <div>
-                                    <label class="block text-xs tracking-widest mb-2 font-serif text-zera-black/70">到府服務地址</label>
-                                    <input type="text" id="groom-address" required class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-zera-black focus:outline-none focus:border-zera-tan" placeholder="請輸入完整地址">
-                                </div>
-                            </div>
-                            
+
+                        <!-- 0. 聯絡人與基本資料 -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                             <div>
-                                <label class="block text-xs tracking-widest mb-3 font-serif text-zera-black/70">現場環境評估 (複選)</label>
-                                <div class="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-                                    <label class="flex items-center gap-2 cursor-pointer p-3 border border-zera-tan/20 rounded-lg hover:border-zera-tan">
-                                        <input type="checkbox" name="env_opts" value="有乾濕分離衛浴" class="accent-zera-tan w-4 h-4"> 有乾濕分離衛浴
-                                    </label>
-                                    <label class="flex items-center gap-2 cursor-pointer p-3 border border-zera-tan/20 rounded-lg hover:border-zera-tan">
-                                        <input type="checkbox" name="env_opts" value="備有寵物專用吹水機" class="accent-zera-tan w-4 h-4"> 備有專用吹水機
-                                    </label>
-                                    <label class="flex items-center gap-2 cursor-pointer p-3 border border-zera-tan/20 rounded-lg hover:border-zera-tan">
-                                        <input type="checkbox" name="env_opts" value="需自備美容桌" class="accent-zera-tan w-4 h-4"> 需匠人自備美容桌
-                                    </label>
-                                    <label class="flex items-center gap-2 cursor-pointer p-3 border border-zera-tan/20 rounded-lg hover:border-zera-tan">
-                                        <input type="checkbox" name="env_opts" value="寵物具攻擊性/極度緊張" class="accent-zera-tan w-4 h-4"> 寵物易緊張/具防衛性
-                                    </label>
+                                <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">聯絡人姓名 *</label>
+                                <input type="text" id="grooming-name" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan">
+                            </div>
+                            <div>
+                                <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">聯絡電話 *</label>
+                                <input type="tel" id="grooming-phone" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">服務地址 (到府住處) *</label>
+                                <input type="text" id="grooming-address" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan">
+                            </div>
+                            <div>
+                                <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">需服務寵物數量 *</label>
+                                <select id="grooming-pet-count" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan">
+                                    <option value="1">1 隻</option>
+                                    <option value="2">2 隻</option>
+                                    <option value="3">3 隻</option>
+                                    <option value="4">4 隻</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 1. 全程錄影同意確認 -->
+                        <div class="p-5 rounded-2xl bg-zera-cream/30 border border-zera-tan/20 space-y-3">
+                            <p class="text-sm font-bold text-zera-black leading-relaxed">
+                                為確保寶貝在美容師的照顧下無任何疏失或危險，在美容的過程中均會配戴攝影機直到結束！檔案均會留存一個月！請問是否同意？ *
+                            </p>
+                            <div class="flex gap-6 text-sm">
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="grooming-camera-consent" value="true" class="accent-zera-tan w-4 h-4"> 是，我同意</label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="grooming-camera-consent" value="false" class="accent-zera-tan w-4 h-4"> 否</label>
+                            </div>
+                        </div>
+
+                        <!-- 2. 寶貝身體狀況 -->
+                        <div class="p-6 rounded-2xl border border-zera-tan/20 space-y-5">
+                            <h4 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2 tracking-wider">一、寶貝身體狀況</h4>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                <div>
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">年齡 * (多隻請分開註明)</label>
+                                    <input type="text" id="pet-age" placeholder="例：3歲" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">性別 *</label>
+                                    <div class="flex items-center gap-4 pt-1.5">
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-gender" value="公" class="accent-zera-tan w-4 h-4"> 公</label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-gender" value="母" class="accent-zera-tan w-4 h-4"> 母</label>
+                                    </div>
+                                </div>
+                                <div id="pet-pregnant-wrap">
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">是否懷孕？(母犬/貓填寫)</label>
+                                    <div class="flex items-center gap-4 pt-1.5">
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-pregnant" value="是" class="accent-zera-tan w-4 h-4"> 是</label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-pregnant" value="否" class="accent-zera-tan w-4 h-4"> 否</label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-pregnant" value="不適用" checked class="accent-zera-tan w-4 h-4"> 不適用</label>
+                                    </div>
                                 </div>
                             </div>
 
-                            <button type="submit" class="w-full mt-6 border border-zera-tan bg-zera-tan text-zera-cream hover:bg-transparent hover:text-zera-tan font-serif tracking-widest py-3.5 rounded-full transition-colors text-sm uppercase">
-                                下一步：挑選匠人 Next
-                            </button>
-                        </form>
+                            <!-- 用藥與過敏 -->
+                            <div class="space-y-3 text-sm bg-zera-cream/15 p-4 rounded-xl">
+                                <div class="flex flex-col md:flex-row md:items-center gap-2">
+                                    <label class="flex items-center gap-2 cursor-pointer shrink-0 font-medium">
+                                        <input type="checkbox" id="pet-taking-meds" class="accent-zera-tan w-4 h-4"> 正在服用藥物
+                                    </label>
+                                    <input type="text" id="pet-meds-reason" placeholder="原因（有勾選時填寫）" class="flex-1 bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-zera-tan">
+                                </div>
+                                <div class="flex flex-col md:flex-row md:items-center gap-2">
+                                    <label class="flex items-center gap-2 cursor-pointer shrink-0 font-medium">
+                                        <input type="checkbox" id="pet-has-allergy" class="accent-zera-tan w-4 h-4"> 過敏體質
+                                    </label>
+                                    <input type="text" id="pet-allergy-source" placeholder="過敏原" class="flex-1 bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-zera-tan">
+                                    <input type="text" id="pet-shampoo-allergy" placeholder="洗毛精相關過敏原" class="flex-1 bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-zera-tan">
+                                </div>
+                            </div>
+
+                            <!-- 行為與健康狀況複選 -->
+                            <div>
+                                <label class="block text-xs text-zera-black/70 mb-2">行為與健康狀況勾選（可複選，無則留空）</label>
+                                <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="容易焦慮與緊張" class="accent-zera-tan w-4 h-4"> 容易焦慮與緊張</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="有攻擊性" class="accent-zera-tan w-4 h-4"> 有攻擊性</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="有心臟相關之疾病" class="accent-zera-tan w-4 h-4"> 有心臟相關之疾病</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="有皮膚上的問題" class="accent-zera-tan w-4 h-4"> 有皮膚上的問題</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="洗澡會應激" class="accent-zera-tan w-4 h-4"> 洗澡會應激</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="髖關節問題" class="accent-zera-tan w-4 h-4"> 髖關節問題</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="體外寄生蟲" class="accent-zera-tan w-4 h-4"> 體外寄生蟲</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="對吹風機應激" class="accent-zera-tan w-4 h-4"> 對吹風機應激</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="身上有傷口" class="accent-zera-tan w-4 h-4"> 身上有傷口</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="耳朵、腳掌發炎" class="accent-zera-tan w-4 h-4"> 耳朵、腳掌發炎</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg hover:bg-zera-cream/20"><input type="checkbox" name="pet-conditions" value="剛打完疫苗" class="accent-zera-tan w-4 h-4"> 剛打完疫苗</label>
+                                </div>
+                            </div>
+
+                            <!-- 能否久站、敏感部位、其他疾病 -->
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                <div>
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">能否久站？ *</label>
+                                    <div class="flex gap-4 pt-1.5">
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-can-stand" value="可" class="accent-zera-tan w-4 h-4"> 可</label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="pet-can-stand" value="否" class="accent-zera-tan w-4 h-4"> 否</label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">是否有討厭被觸摸的部位？</label>
+                                    <input type="text" id="pet-dislike-touch" placeholder="例：腳掌、尾巴（無則填無）" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-zera-black/70 mb-1.5">是否有其餘疾病？</label>
+                                    <input type="text" id="pet-other-diseases" placeholder="例：癲癇、氣管塌陷、關節炎" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                                </div>
+                            </div>
+
+                            <p class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-3 leading-relaxed">
+                                此類調查均為事前評估，若美容師到場有任何疑慮均會取消並且酌收車馬費，如有不實之告知致後續事故發生，皆與美容師無關且飼主須負相關責任！
+                            </p>
+                        </div>
+
+                        <!-- 3. 環境調查 -->
+                        <div class="p-6 rounded-2xl border border-zera-tan/20 space-y-6">
+                            <h4 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2 tracking-wider">二、環境調查</h4>
+
+                            <!-- 預計清洗空間 -->
+                            <div class="space-y-3 text-sm">
+                                <label class="block text-xs font-bold text-zera-black/70">預計清洗空間 *</label>
+                                <div class="space-y-3 bg-zera-cream/15 p-4 rounded-xl">
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <label class="flex items-center gap-2 font-medium cursor-pointer"><input type="checkbox" name="env-wash-space" value="浴室" class="accent-zera-tan w-4 h-4"> 浴室：</label>
+                                        <label class="flex items-center gap-1.5 text-xs cursor-pointer"><input type="checkbox" name="env-bathroom-type" value="乾溼分離" class="accent-zera-tan"> 乾溼分離</label>
+                                        <label class="flex items-center gap-1.5 text-xs cursor-pointer"><input type="checkbox" name="env-bathroom-type" value="傳統無隔間浴室" class="accent-zera-tan"> 傳統無隔間浴室</label>
+                                        <label class="flex items-center gap-1.5 text-xs cursor-pointer"><input type="checkbox" name="env-bathroom-type" value="浴缸" class="accent-zera-tan"> 浴缸</label>
+                                    </div>
+                                    <div class="space-y-2 border-t border-zera-tan/10 pt-2">
+                                        <label class="flex items-center gap-2 font-medium cursor-pointer"><input type="checkbox" name="env-wash-space" value="陽台" class="accent-zera-tan w-4 h-4"> 陽台（勾選陽台請確認以下三項）：</label>
+                                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pl-6 text-xs">
+                                            <div>排水孔是否通暢？
+                                                <label class="ml-1"><input type="radio" name="env-balcony-drain" value="是" class="accent-zera-tan"> 是</label>
+                                                <label class="ml-1"><input type="radio" name="env-balcony-drain" value="否" class="accent-zera-tan"> 否</label>
+                                            </div>
+                                            <div>有無遮蔽防風雨？
+                                                <label class="ml-1"><input type="radio" name="env-balcony-shelter" value="有" class="accent-zera-tan"> 有</label>
+                                                <label class="ml-1"><input type="radio" name="env-balcony-shelter" value="無" class="accent-zera-tan"> 無</label>
+                                            </div>
+                                            <div>有無防跳樓安全網？
+                                                <label class="ml-1"><input type="radio" name="env-balcony-net" value="有" class="accent-zera-tan"> 有</label>
+                                                <label class="ml-1"><input type="radio" name="env-balcony-net" value="無" class="accent-zera-tan"> 無</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2 border-t border-zera-tan/10 pt-2">
+                                        <label class="flex items-center gap-2 font-medium cursor-pointer shrink-0"><input type="checkbox" name="env-wash-space" value="其他" class="accent-zera-tan w-4 h-4"> 其他</label>
+                                        <input type="text" id="env-wash-other-text" placeholder="如：庭院" class="flex-1 bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-zera-tan">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 空間動線與大小 -->
+                            <div class="space-y-2 text-sm">
+                                <label class="block text-xs font-bold text-zera-black/70">空間動線與大小（請勾選符合項目）</label>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm">
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="env-space-checks" value="清潔區域可容納寶貝與美容師" class="accent-zera-tan w-4 h-4 shrink-0"> 清潔區域可容納寶貝與美容師（可供蹲下或轉身保定）</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="env-space-checks" value="蓮蓬頭長度足夠" class="accent-zera-tan w-4 h-4 shrink-0"> 蓮蓬頭長度足夠</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="env-space-checks" value="水壓穩定" class="accent-zera-tan w-4 h-4 shrink-0"> 水壓穩定</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="env-space-checks" value="熱水穩定" class="accent-zera-tan w-4 h-4 shrink-0"> 熱水穩定</label>
+                                    <label class="flex items-center gap-2 cursor-pointer p-2.5 border border-zera-tan/20 rounded-lg md:col-span-2"><input type="checkbox" name="env-space-checks" value="排水孔通暢" class="accent-zera-tan w-4 h-4 shrink-0"> 排水孔通暢（美容師會自備毛髮過濾網）</label>
+                                </div>
+                            </div>
+
+                            <!-- 吹整與電力空間評估 -->
+                            <div class="space-y-3 text-sm">
+                                <label class="block text-xs font-bold text-zera-black/70">吹整與電力空間評估</label>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-zera-cream/15 p-4 rounded-xl">
+                                    <div>
+                                        <span class="block text-xs text-zera-black/70 mb-1.5">吹乾區域 *</span>
+                                        <div class="flex flex-wrap gap-3 text-xs sm:text-sm">
+                                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="env-dry-area" value="浴室" class="accent-zera-tan w-4 h-4"> 浴室</label>
+                                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="env-dry-area" value="客廳" class="accent-zera-tan w-4 h-4"> 客廳</label>
+                                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="env-dry-area" value="陽台" class="accent-zera-tan w-4 h-4"> 陽台</label>
+                                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="env-dry-area" value="庭院" class="accent-zera-tan w-4 h-4"> 庭院</label>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-zera-black/70 mb-1.5">吹整區域離最近插座有多遠？(公尺/M) *</label>
+                                        <input type="text" id="env-socket-distance" placeholder="例：1.5" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-zera-tan">
+                                    </div>
+                                    <label class="flex items-center gap-2 cursor-pointer text-xs sm:text-sm"><input type="checkbox" name="env-dry-checks" value="吹整區域通風良好" class="accent-zera-tan w-4 h-4"> 吹整區域通風良好</label>
+                                    <label class="flex items-center gap-2 cursor-pointer text-xs sm:text-sm"><input type="checkbox" name="env-dry-checks" value="光線充足" class="accent-zera-tan w-4 h-4"> 光線充足</label>
+                                </div>
+                            </div>
+
+                            <!-- 居家安全與防逃脫評估 -->
+                            <div class="space-y-3 text-sm">
+                                <label class="block text-xs font-bold text-zera-black/70">居家安全與防逃脫評估（重要風險控管）</label>
+                                <div class="space-y-3 bg-zera-cream/15 p-4 rounded-xl text-xs sm:text-sm">
+                                    <div class="flex flex-wrap gap-4">
+                                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="env-safety-checks" value="操作空間門窗可緊閉無損壞" class="accent-zera-tan w-4 h-4"> 操作空間門窗可緊閉無損壞</label>
+                                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="env-safety-checks" value="陽台無雜物" class="accent-zera-tan w-4 h-4"> 陽台無雜物（若非陽台操作請跳過）</label>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-zera-tan/10">
+                                        <div>
+                                            <span class="block text-zera-black/70 mb-1">陽台欄杆間隙是否過大？</span>
+                                            <div class="flex gap-4">
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-balcony-gap" value="是" class="accent-zera-tan"> 是</label>
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-balcony-gap" value="否" class="accent-zera-tan"> 否</label>
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-balcony-gap" value="非陽台(跳過)" checked class="accent-zera-tan"> 非陽台(跳過)</label>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span class="block text-zera-black/70 mb-1">操作區域地板是否容易打滑？ *</span>
+                                            <div class="flex gap-4">
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-floor-slippery" value="是" class="accent-zera-tan"> 是</label>
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-floor-slippery" value="否" class="accent-zera-tan"> 否</label>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span class="block text-zera-black/70 mb-1">家中是否有其他寵物？ *</span>
+                                            <div class="flex flex-wrap gap-4">
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-other-pets" value="是，需要先隔離開" class="accent-zera-tan"> 是，需要先隔離開</label>
+                                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="env-other-pets" value="否" class="accent-zera-tan"> 否</label>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span class="block text-zera-black/70 mb-1">美容期間飼主是否會在旁觀看？ *</span>
+                                            <div class="space-y-1">
+                                                <label class="flex items-start gap-1.5 cursor-pointer"><input type="radio" name="env-owner-watch" value="是，須配合美容師適時迴避" class="accent-zera-tan mt-1 shrink-0"> <span>是，須配合美容師適時迴避，以防寶貝看到飼主會過度撒嬌、掙扎或吠叫影響安全</span></label>
+                                                <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="env-owner-watch" value="否" class="accent-zera-tan"> 否</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-3 leading-relaxed">
+                                此類調查均為事前評估，若美容師到場有任何疑慮均會取消並且酌收車馬費，如有不實之告知致後續事故發生，皆與美容師無關且飼主須負相關責任！
+                            </p>
+                        </div>
+
+                        <!-- 4. 社區規範與交通停車 -->
+                        <div class="p-6 rounded-2xl border border-zera-tan/20 space-y-5 text-sm">
+                            <h4 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2 tracking-wider">三、社區規範與交通停車</h4>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <span class="block text-xs text-zera-black/70 mb-1.5">大樓管理施工/噪音限制 - 住家型態為？ *</span>
+                                    <div class="flex gap-5">
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="comm-house-type" value="公寓" class="accent-zera-tan w-4 h-4"> 公寓</label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="comm-house-type" value="透天" class="accent-zera-tan w-4 h-4"> 透天</label>
+                                    </div>
+                                </div>
+                                <div class="flex items-center">
+                                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="comm-good-soundproof" class="accent-zera-tan w-4 h-4"> 公寓隔音狀況良好</label>
+                                </div>
+                            </div>
+
+                            <div class="space-y-2 bg-zera-cream/15 p-4 rounded-xl">
+                                <span class="block text-xs text-zera-black/70">公寓社區是否有規定午休時間或晚間禁止噪音？ *</span>
+                                <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                                    <label class="flex items-center gap-1.5 cursor-pointer shrink-0"><input type="radio" name="comm-noise-rule" value="是" class="accent-zera-tan w-4 h-4"> 是，管制時間：</label>
+                                    <input type="text" id="comm-noise-hours" placeholder="例：午休 12:00-14:00 / 晚間 21:00 後" class="flex-1 bg-white border border-zera-tan/30 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-zera-tan">
+                                    <label class="flex items-center gap-1.5 cursor-pointer shrink-0"><input type="radio" name="comm-noise-rule" value="否" class="accent-zera-tan w-4 h-4"> 否</label>
+                                </div>
+                            </div>
+
+                            <div>
+                                <span class="block text-xs text-zera-black/70 mb-2">住家附近停車位（可複選）*</span>
+                                <div class="flex flex-wrap gap-3 text-xs sm:text-sm">
+                                    <label class="flex items-center gap-1.5 cursor-pointer p-2 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="comm-parking" value="臨停區" class="accent-zera-tan w-4 h-4"> 臨停區</label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer p-2 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="comm-parking" value="收費停車場" class="accent-zera-tan w-4 h-4"> 收費停車場</label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer p-2 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="comm-parking" value="卸貨車位" class="accent-zera-tan w-4 h-4"> 卸貨車位</label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer p-2 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="comm-parking" value="無" class="accent-zera-tan w-4 h-4"> 無</label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer p-2 border border-zera-tan/20 rounded-lg"><input type="checkbox" name="comm-parking" value="住家地下室" class="accent-zera-tan w-4 h-4"> 住家地下室</label>
+                                </div>
+                            </div>
+
+                            <p class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-3 leading-relaxed">
+                                此類調查均為事前評估，若美容師到場有任何疑慮均會取消並且酌收車馬費，如有不實之告知致後續事故發生，皆與美容師無關且飼主須負相關責任！
+                            </p>
+                        </div>
+
+                        <!-- 5. 現場環境保護與清潔歸屬 -->
+                        <div class="p-6 rounded-2xl border border-zera-tan/20 space-y-4 text-sm">
+                            <h4 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2 tracking-wider">四、現場環境保護與清潔歸屬</h4>
+
+                            <div class="space-y-2">
+                                <p class="text-xs sm:text-sm text-zera-black/80">吹整區是否有無法移動的高價物品、易碎品、精密電器、或容易沾附廢毛之家具？ *</p>
+                                <div class="flex flex-wrap gap-5">
+                                    <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="prot-valuables" value="是，需覆蓋防塵布" class="accent-zera-tan w-4 h-4"> 是，需覆蓋防塵布（若選擇是，建議稍微清空）</label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="prot-valuables" value="否" class="accent-zera-tan w-4 h-4"> 否</label>
+                                </div>
+                            </div>
+
+                            <p class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-3 leading-relaxed">
+                                美容結束後，美容師清潔範圍只限定【操作區】地面落毛與排水孔毛髮，牆面水漬與全屋吸塵均不在標準服務範圍內！！
+                            </p>
+
+                            <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-zera-black pt-1">
+                                <input type="checkbox" id="prot-cleaning-ack" class="accent-zera-tan w-4 h-4"> 我已詳閱並完全同意上述各項事前評估聲明與清潔範圍歸屬 *
+                            </label>
+                        </div>
+
+                        <button id="grooming-to-step2-btn" class="w-full md:w-auto md:float-right bg-zera-tan text-zera-cream px-8 py-3 rounded-full text-xs tracking-widest uppercase hover:bg-zera-charcoal transition-colors">下一步：選擇美容師</button>
+                        <div class="clear-both"></div>
                     </div>
 
                     <!-- Step 2: 挑選美容師與時段 -->

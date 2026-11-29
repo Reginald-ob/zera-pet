@@ -1823,45 +1823,118 @@ document.addEventListener('DOMContentLoaded', () => {
         bookedSlots: [] // 存放從 Supabase 抓取的所有已被預約的時段
     };
 
-    // 點擊到府美容時，載入上次預約資料以供一鍵帶入
-    document.querySelectorAll('[data-view-target="grooming-view"]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            if (!currentUser) return;
-            
-            // 進入畫面時，檢查是否曾經預約過，若有則顯示「一鍵帶入」按鈕
-            const { data } = await supabase
-                .from('grooming_reservations')
-                .select('*')
-                .eq('member_id', currentUser.id)
-                .order('created_at', { ascending: false })
-                .limit(1);
+    let groomingData = {
+        name: '', phone: '', address: '', petCount: 1,
+        cameraConsent: false,
+        petHealth: {},
+        envAssessment: {},
+        communityParking: {},
+        siteProtection: {},
+        selectedSlots: []
+    };
 
-            const autofillBtn = document.getElementById('groom-autofill-btn');
-            if (data && data.length > 0 && autofillBtn) {
-                autofillBtn.classList.remove('hidden');
-                autofillBtn.onclick = () => {
-                    document.getElementById('groom-pet-count').value = data[0].pet_count;
-                    document.getElementById('groom-address').value = data[0].env_data.address || '';
-                    
-                    // 勾選對應的環境選項
-                    const opts = data[0].env_data.options || [];
-                    document.querySelectorAll('input[name="env_opts"]').forEach(cb => {
-                        cb.checked = opts.includes(cb.value);
-                    });
-                    alert('已為您帶入上次預約的環境資料。');
-                };
-            } else if (autofillBtn) {
-                autofillBtn.classList.add('hidden');
+    const getRadioVal = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value || '';
+    const setRadioVal = (name, val) => {
+        if (val === undefined || val === null) return;
+        const target = document.querySelector(`input[name="${name}"][value="${val}"]`);
+        if (target) target.checked = true;
+    };
+    const getCheckVals = (name) => Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map(cb => cb.value);
+    const setCheckVals = (name, arr) => {
+        const list = Array.isArray(arr) ? arr : [];
+        document.querySelectorAll(`input[name="${name}"]`).forEach(cb => {
+            cb.checked = list.includes(cb.value);
+        });
+    };
+
+    // Step 1: 一鍵帶入歷史評估資料
+    const autofillBtn = document.getElementById('grooming-autofill-btn');
+    if (autofillBtn) {
+        autofillBtn.addEventListener('click', async () => {
+            if (!currentUser) return;
+            autofillBtn.textContent = '載入中...';
+            try {
+                const { data, error } = await supabase
+                    .from('grooming_reservations')
+                    .select('*')
+                    .eq('member_id', currentUser.id)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                if (error) throw error;
+                if (!data) {
+                    alert('查無歷史預約資料');
+                    return;
+                }
+
+                document.getElementById('grooming-name').value = data.contact_name || '';
+                document.getElementById('grooming-phone').value = data.contact_phone || '';
+                document.getElementById('grooming-address').value = data.address || '';
+                document.getElementById('grooming-pet-count').value = data.pet_count || 1;
+                setRadioVal('grooming-camera-consent', String(Boolean(data.camera_consent)));
+
+                const ph = data.pet_health || {};
+                document.getElementById('pet-age').value = ph.age || '';
+                setRadioVal('pet-gender', ph.gender);
+                setRadioVal('pet-pregnant', ph.pregnant || '不適用');
+                document.getElementById('pet-taking-meds').checked = Boolean(ph.taking_meds);
+                document.getElementById('pet-meds-reason').value = ph.meds_reason || '';
+                document.getElementById('pet-has-allergy').checked = Boolean(ph.has_allergy);
+                document.getElementById('pet-allergy-source').value = ph.allergy_source || '';
+                document.getElementById('pet-shampoo-allergy').value = ph.shampoo_allergy || '';
+                setCheckVals('pet-conditions', ph.conditions);
+                setRadioVal('pet-can-stand', ph.can_stand);
+                document.getElementById('pet-dislike-touch').value = ph.dislike_touch || '';
+                document.getElementById('pet-other-diseases').value = ph.other_diseases || '';
+
+                const env = data.env_assessment || {};
+                if (!Array.isArray(env)) {
+                    setCheckVals('env-wash-space', env.wash_space);
+                    setCheckVals('env-bathroom-type', env.bathroom_type);
+                    setRadioVal('env-balcony-drain', env.balcony?.drain);
+                    setRadioVal('env-balcony-shelter', env.balcony?.shelter);
+                    setRadioVal('env-balcony-net', env.balcony?.safety_net);
+                    document.getElementById('env-wash-other-text').value = env.wash_other_text || '';
+                    setCheckVals('env-space-checks', env.space_checks);
+                    setCheckVals('env-dry-area', env.dry_area);
+                    document.getElementById('env-socket-distance').value = env.socket_distance_m || '';
+                    setCheckVals('env-dry-checks', env.dry_checks);
+                    setCheckVals('env-safety-checks', env.safety_checks);
+                    setRadioVal('env-balcony-gap', env.balcony_gap || '非陽台(跳過)');
+                    setRadioVal('env-floor-slippery', env.floor_slippery);
+                    setRadioVal('env-other-pets', env.other_pets);
+                    setRadioVal('env-owner-watch', env.owner_watch);
+                }
+
+                const cp = data.community_parking || {};
+                setRadioVal('comm-house-type', cp.house_type);
+                document.getElementById('comm-good-soundproof').checked = Boolean(cp.good_soundproof);
+                setRadioVal('comm-noise-rule', cp.noise_rule);
+                document.getElementById('comm-noise-hours').value = cp.noise_hours || '';
+                setCheckVals('comm-parking', cp.parking);
+
+                const sp = data.site_protection || {};
+                setRadioVal('prot-valuables', sp.valuables);
+                document.getElementById('prot-cleaning-ack').checked = Boolean(sp.cleaning_scope_acknowledged);
+
+                alert('已成功帶入上次預約與環境評估資料，請確認無誤後點選下一步。');
+            } catch (e) {
+                console.error(e);
+                alert(`讀取歷史資料失敗: ${e.message}`);
+            } finally {
+                autofillBtn.textContent = '帶入上次預約資料';
             }
         });
-    });
+    }
 
     // 控制三個步驟的切換與 UI 狀態
     window.setGroomingStep = function(step) {
-        document.getElementById('groom-step-1').classList.add('hidden');
+        document.getElementById('grooming-step-1').classList.add('hidden');
         document.getElementById('groom-step-2').classList.add('hidden');
         document.getElementById('groom-step-3').classList.add('hidden');
-        document.getElementById(`groom-step-${step}`).classList.remove('hidden');
+        const stepElement = document.getElementById(step === 1 ? 'grooming-step-1' : `groom-step-${step}`);
+        stepElement.classList.remove('hidden');
 
         // 更新進度條樣式
         for (let i = 1; i <= 3; i++) {
@@ -1880,34 +1953,129 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // Step 1: 提交表單，前往 Step 2
-    const groomEnvForm = document.getElementById('groom-env-form');
-    if (groomEnvForm) {
-        groomEnvForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            
-            // 收集資料
-            groomingState.petCount = document.getElementById('groom-pet-count').value;
-            const address = document.getElementById('groom-address').value;
-            const opts = Array.from(document.querySelectorAll('input[name="env_opts"]:checked')).map(cb => cb.value);
-            
-            groomingState.envData = { address: address, options: opts };
-            
-            // 進入 Step 2 前，先發動 API 取得美容師資料庫與 Supabase 的鎖定時段
-            if (typeof showLoader === 'function') showLoader();
+    // Step 1 -> Step 2：驗證完整評估資料並載入美容師
+    document.getElementById('grooming-to-step2-btn')?.addEventListener('click', async () => {
+        const name = document.getElementById('grooming-name').value.trim();
+        const phone = document.getElementById('grooming-phone').value.trim();
+        const address = document.getElementById('grooming-address').value.trim();
+        const petCount = parseInt(document.getElementById('grooming-pet-count').value, 10);
+        const cameraVal = getRadioVal('grooming-camera-consent');
+
+        if (!name || !phone || !address) return alert('請填寫完整的聯絡人、電話與服務地址。');
+        if (!cameraVal) return alert('請勾選是否同意美容全程配戴攝影機。');
+        if (cameraVal === 'false' && !confirm('未同意全程配戴攝影機可能導致美容師到場拒單，確定仍要繼續預約嗎？')) return;
+
+        const petAge = document.getElementById('pet-age').value.trim();
+        const petGender = getRadioVal('pet-gender');
+        const petCanStand = getRadioVal('pet-can-stand');
+        const washSpace = getCheckVals('env-wash-space');
+        const dryArea = getCheckVals('env-dry-area');
+        const socketDist = document.getElementById('env-socket-distance').value.trim();
+        const floorSlippery = getRadioVal('env-floor-slippery');
+        const otherPets = getRadioVal('env-other-pets');
+        const ownerWatch = getRadioVal('env-owner-watch');
+        const houseType = getRadioVal('comm-house-type');
+        const noiseRule = getRadioVal('comm-noise-rule');
+        const parking = getCheckVals('comm-parking');
+        const valuables = getRadioVal('prot-valuables');
+        const cleaningAck = document.getElementById('prot-cleaning-ack').checked;
+
+        if (!petAge || !petGender || !petCanStand) return alert('請完整填寫【一、寶貝身體狀況】的年齡、性別與能否久站。');
+        if (washSpace.length === 0 || dryArea.length === 0 || !socketDist) return alert('請完整填寫【二、環境調查】的預計清洗空間、吹乾區域與最近插座距離。');
+        if (!floorSlippery || !otherPets || !ownerWatch) return alert('請完整勾選【居家安全與防逃脫評估】之必填項目。');
+        if (!houseType || !noiseRule || parking.length === 0) return alert('請完整填寫【三、社區規範與交通停車】之住家型態、噪音規範與停車位。');
+        if (!valuables) return alert('請勾選【四、現場環境保護】之吹整區高價/易碎物品調查。');
+        if (!cleaningAck) return alert('請先勾選確認已詳閱並同意各項聲明與清潔範圍歸屬。');
+
+        groomingData.name = name;
+        groomingData.phone = phone;
+        groomingData.address = address;
+        groomingData.petCount = petCount;
+        groomingData.cameraConsent = cameraVal === 'true';
+        groomingData.petHealth = {
+            age: petAge,
+            gender: petGender,
+            pregnant: petGender === '母' ? getRadioVal('pet-pregnant') : '不適用',
+            taking_meds: document.getElementById('pet-taking-meds').checked,
+            meds_reason: document.getElementById('pet-meds-reason').value.trim(),
+            has_allergy: document.getElementById('pet-has-allergy').checked,
+            allergy_source: document.getElementById('pet-allergy-source').value.trim(),
+            shampoo_allergy: document.getElementById('pet-shampoo-allergy').value.trim(),
+            conditions: getCheckVals('pet-conditions'),
+            can_stand: petCanStand,
+            dislike_touch: document.getElementById('pet-dislike-touch').value.trim(),
+            other_diseases: document.getElementById('pet-other-diseases').value.trim()
+        };
+        groomingData.envAssessment = {
+            wash_space: washSpace,
+            bathroom_type: getCheckVals('env-bathroom-type'),
+            balcony: {
+                drain: getRadioVal('env-balcony-drain'),
+                shelter: getRadioVal('env-balcony-shelter'),
+                safety_net: getRadioVal('env-balcony-net')
+            },
+            wash_other_text: document.getElementById('env-wash-other-text').value.trim(),
+            space_checks: getCheckVals('env-space-checks'),
+            dry_area: dryArea,
+            socket_distance_m: socketDist,
+            dry_checks: getCheckVals('env-dry-checks'),
+            safety_checks: getCheckVals('env-safety-checks'),
+            balcony_gap: getRadioVal('env-balcony-gap'),
+            floor_slippery: floorSlippery,
+            other_pets: otherPets,
+            owner_watch: ownerWatch
+        };
+        groomingData.communityParking = {
+            house_type: houseType,
+            good_soundproof: document.getElementById('comm-good-soundproof').checked,
+            noise_rule: noiseRule,
+            noise_hours: document.getElementById('comm-noise-hours').value.trim(),
+            parking
+        };
+        groomingData.siteProtection = {
+            valuables,
+            cleaning_scope_acknowledged: cleaningAck
+        };
+
+        groomingState.petCount = petCount;
+        groomingState.envData = { address, options: washSpace };
+        groomingData.selectedSlots = [];
+
+        if (typeof showLoader === 'function') showLoader();
+        try {
             await fetchGroomersDataAndRender();
-            if (typeof hideLoader === 'function') hideLoader();
-            
             window.setGroomingStep(2);
-        });
-    }
+        } catch (error) {
+            console.error(error);
+            alert('載入美容師資料失敗');
+        } finally {
+            if (typeof hideLoader === 'function') hideLoader();
+        }
+    });
 
     // 取得資料並渲染美容師卡片
     async function fetchGroomersDataAndRender() {
         try {
             // 1. 取得 Supabase 已被其他顧客預約的時段 (用於灰底防重複預約)
-            const { data: bookedData } = await supabase.from('grooming_reservations').select('groomer_id, reserved_time').neq('status', '已取消');
-            groomingState.bookedSlots = bookedData || [];
+            const { data: bookedData } = await supabase.from('grooming_reservations').select('*').neq('status', '已取消');
+            groomingState.bookedSlots = (bookedData || []).flatMap(row => {
+                let slots = row.reserved_slots;
+                if (typeof slots === 'string') {
+                    try {
+                        slots = JSON.parse(slots);
+                    } catch {
+                        slots = [];
+                    }
+                }
+                const currentSlots = Array.isArray(slots) ? slots : [];
+                const legacySlots = row.groomer_id && row.reserved_time
+                    ? [{ groomer_id: row.groomer_id, time: row.reserved_time }]
+                    : [];
+                return [...currentSlots, ...legacySlots].map(slot => ({
+                    groomer_id: slot.groomer_id,
+                    reserved_time: slot.time || slot.reserved_time
+                }));
+            });
 
             // 2. 模擬從 Google Sheets 第2張工作表取得美容師資料
             // 實作時，請將此處改為您專門撈取 Groomer API 的 endpoint
@@ -1969,13 +2137,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 選取美容師與時段的互動邏輯
     window.selectGroomerSlot = function(groomerId, slot, price) {
-        // 重置所有按鈕樣式
         document.querySelectorAll('.groom-slot-btn').forEach(btn => {
             btn.classList.remove('bg-zera-tan', 'text-white');
             btn.classList.add('text-zera-black/70');
         });
-        
-        // 將當前點擊的按鈕設為 active
+
         const activeBtn = event.target;
         activeBtn.classList.remove('text-zera-black/70');
         activeBtn.classList.add('bg-zera-tan', 'text-white');
@@ -1983,7 +2149,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const groomer = groomingState.groomersData.find(g => g.id === groomerId);
         groomingState.selectedGroomer = groomer;
         groomingState.selectedTime = slot;
-        groomingState.amount = price * groomingState.petCount; // 金額 = 單價 x 寵物數量
+        groomingState.amount = price * groomingState.petCount;
 
         const toCheckoutBtn = document.getElementById('groom-to-checkout-btn');
         toCheckoutBtn.disabled = false;
@@ -2018,27 +2184,51 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof showLoader === 'function') showLoader();
 
             try {
-                // 寫入 grooming_reservations
-                const insertData = {
-                    member_id: currentUser.id,
-                    pet_count: groomingState.petCount,
-                    env_data: groomingState.envData,
+                groomingData.selectedSlots = [{
                     groomer_id: groomingState.selectedGroomer.id,
                     groomer_name: groomingState.selectedGroomer.name,
-                    reserved_time: groomingState.selectedTime,
-                    amount: groomingState.amount,
-                    payment_last5: last5,
-                    status: '處理中'
-                };
+                    time: groomingState.selectedTime,
+                    amount: groomingState.amount
+                }];
 
-                const { error } = await supabase.from('grooming_reservations').insert([insertData]);
+                const { error } = await supabase.from('grooming_reservations').insert([{
+                    member_id: currentUser.id,
+                    contact_name: groomingData.name,
+                    contact_phone: groomingData.phone,
+                    address: groomingData.address,
+                    pet_count: groomingState.petCount,
+                    camera_consent: groomingData.cameraConsent,
+                    pet_health: groomingData.petHealth,
+                    env_assessment: groomingData.envAssessment,
+                    community_parking: groomingData.communityParking,
+                    site_protection: groomingData.siteProtection,
+                    reserved_slots: groomingData.selectedSlots,
+                    payment_last5: last5,
+                    status: '已付款處理中'
+                }]);
                 if (error) throw error;
 
                 alert(`已成功為您預約 ${groomingState.selectedGroomer.name} 匠人的專屬到府服務，並確認收到您的付款資訊！\n我們將在 24 小時內與您聯繫確認細節。`);
                 
                 // 重置並返回首頁
-                document.getElementById('groom-env-form').reset();
+                document.querySelectorAll('#grooming-step-1 input').forEach(input => {
+                    if (input.type === 'checkbox' || input.type === 'radio') {
+                        input.checked = input.defaultChecked;
+                    } else {
+                        input.value = '';
+                    }
+                });
+                document.getElementById('grooming-pet-count').value = '1';
                 document.getElementById('groom-bank-last-5').value = '';
+                groomingData = {
+                    name: '', phone: '', address: '', petCount: 1,
+                    cameraConsent: false,
+                    petHealth: {},
+                    envAssessment: {},
+                    communityParking: {},
+                    siteProtection: {},
+                    selectedSlots: []
+                };
                 groomingState = { petCount: 1, envData: {}, selectedGroomer: null, selectedTime: null, amount: 0, groomersData: [], bookedSlots: [] };
                 toCheckoutBtn.disabled = true;
                 toCheckoutBtn.textContent = '確認時段，前往結帳 Checkout';
