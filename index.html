@@ -365,6 +365,9 @@
                             <button data-action="switch-member-tab" data-target="tab-orders" class="w-full text-left px-4 py-3 text-sm tracking-wide bg-zera-cream/50 text-zera-tan border-l-2 border-zera-tan font-bold transition-colors">
                                 歷史訂單
                             </button>
+                            <button data-action="switch-member-tab" data-target="tab-grooming" class="w-full text-left px-4 py-3 text-sm tracking-wide text-zera-black/60 hover:text-zera-tan hover:bg-zera-cream/30 border-l-2 border-transparent transition-colors">
+                                美容預約紀錄
+                            </button>
                             <button data-action="switch-member-tab" data-target="tab-profile" class="w-full text-left px-4 py-3 text-sm tracking-wide text-zera-black/60 hover:text-zera-tan hover:bg-zera-cream/30 border-l-2 border-transparent transition-colors">
                                 帳戶設定
                             </button>
@@ -395,6 +398,36 @@
                         <div id="member-orders-container" class="space-y-4">
                             <p class="text-center py-8 text-zera-black/50 text-sm italic">載入中...</p>
                         </div>
+                    </div>
+
+                    <!-- 標籤頁: 美容預約紀錄 (初始隱藏) -->
+                    <div id="tab-grooming" class="member-tab-content hidden">
+                        
+                        <!-- 子視圖 A：歷史預約紀錄列表 -->
+                        <div id="member-grooming-list-view" class="block">
+                            <div class="flex justify-between items-center mb-6 border-b border-zera-tan/20 pb-4">
+                                <h3 class="font-serif text-xl tracking-widest text-zera-black uppercase">GROOMING RESERVATIONS</h3>
+                                <span class="text-xs text-zera-tan tracking-widest">美容預約紀錄</span>
+                            </div>
+                            <div id="member-grooming-container" class="space-y-4">
+                                <p class="text-center py-8 text-zera-black/50 text-sm italic">載入中...</p>
+                            </div>
+                        </div>
+
+                        <!-- 子視圖 B：單筆預約完整詳情頁 (點擊查看詳情後跳轉顯示) -->
+                        <div id="member-grooming-detail-view" class="hidden animate-fade-in">
+                            <div class="flex flex-wrap justify-between items-center gap-3 mb-6 border-b border-zera-tan/20 pb-4">
+                                <button type="button" onclick="window.backToGroomingList()" class="inline-flex items-center gap-2 text-xs font-bold tracking-widest text-zera-tan hover:text-zera-black transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                                    返回美容預約紀錄
+                                </button>
+                                <span class="font-serif text-sm tracking-widest text-zera-black/60 uppercase">RESERVATION RECORD</span>
+                            </div>
+
+                            <!-- 動態渲染該筆預約的完整資訊與評估表單 -->
+                            <div id="member-grooming-detail-content" class="space-y-6"></div>
+                        </div>
+
                     </div>
 
                     <!-- 標籤頁 2: 帳戶設定 (初始隱藏) -->

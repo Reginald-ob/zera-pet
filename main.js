@@ -23,6 +23,7 @@
     let currentRenderedItems = []; // 當前畫面上渲染的商品陣列
     let currentPaymentOrder = null; // 紀錄當前正在付款的訂單資訊
     let currentOrdersData = []; // 存放會員當前所有歷史訂單資料
+    let currentGroomingReservations = [];
 
     // 顯示與隱藏 Loader 函數
     window.showLoader = () => document.getElementById('global-loader')?.classList.remove('hidden');
@@ -717,10 +718,233 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (catProgressBar) catProgressBar.style.width = `${catProgressPercent}%`;
                 }, 100);
             }
+
+            // 同步載入該會員的美容預約紀錄
+            await fetchAndRenderGroomingHistory(userId);
         } catch (error) {
             console.error('無法獲取會員詳細資料:', error.message);
         }
     }
+
+    async function fetchAndRenderGroomingHistory(userId) {
+        const container = document.getElementById('member-grooming-container');
+        if (!container) return;
+
+        const { data, error } = await supabase
+            .from('grooming_reservations')
+            .select('*')
+            .eq('member_id', userId)
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            container.textContent = '載入美容預約紀錄失敗，請稍後再試。';
+            container.className = 'space-y-4 text-center py-8 text-red-800 text-sm';
+            throw error;
+        }
+
+        currentGroomingReservations = data || [];
+        container.className = 'space-y-4';
+        container.replaceChildren();
+
+        if (currentGroomingReservations.length === 0) {
+            const emptyMessage = document.createElement('p');
+            emptyMessage.className = 'text-center py-8 text-zera-black/50 text-sm italic';
+            emptyMessage.textContent = '目前尚無美容預約紀錄。';
+            container.appendChild(emptyMessage);
+            return;
+        }
+
+        currentGroomingReservations.forEach((reservation, index) => {
+            const slots = parseGroomingValue(reservation.reserved_slots);
+            const firstSlot = Array.isArray(slots) ? slots[0] : null;
+            const groomerName = firstSlot?.groomer_name || reservation.groomer_name || '美容師';
+            const groomerTitle = firstSlot?.groomer_title || '';
+            const reservedTime = firstSlot?.time || reservation.reserved_time || '時段未提供';
+            const date = formatGroomingDate(reservation.created_at);
+
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-2xl border border-zera-tan/10 p-5 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-all duration-300';
+
+            const summary = document.createElement('div');
+            summary.className = 'flex-1 min-w-0';
+            const title = document.createElement('p');
+            title.className = 'font-serif text-sm font-bold tracking-wider text-zera-black';
+            title.textContent = `${groomerName}${groomerTitle ? `｜${groomerTitle}` : ''}`;
+            const metadata = document.createElement('p');
+            metadata.className = 'text-xs text-zera-black/50 mt-2';
+            metadata.textContent = `${date}｜${reservedTime}`;
+            const status = document.createElement('p');
+            status.className = 'text-xs text-zera-tan mt-2';
+            status.textContent = `狀態：${reservation.status || '未提供'}`;
+            summary.append(title, metadata, status);
+
+            const detailButton = document.createElement('button');
+            detailButton.type = 'button';
+            detailButton.className = 'text-xs border border-zera-tan/40 text-zera-black/60 hover:bg-zera-tan hover:text-zera-cream px-5 py-1.5 rounded-full transition-colors tracking-widest';
+            detailButton.textContent = '查看詳情';
+            detailButton.addEventListener('click', () => window.openGroomingDetails(index));
+
+            card.append(summary, detailButton);
+            container.appendChild(card);
+        });
+    }
+
+    function parseGroomingValue(value) {
+        if (typeof value !== 'string') return value;
+        try {
+            return JSON.parse(value);
+        } catch (error) {
+            console.warn('美容預約紀錄包含無法解析的 JSON 欄位:', error.message);
+            return value;
+        }
+    }
+
+    function formatGroomingDate(value) {
+        if (!value) return '日期未提供';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '日期未提供';
+        return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    }
+
+    window.openGroomingDetails = function(index) {
+        const reservation = currentGroomingReservations[index];
+        const detailContent = document.getElementById('member-grooming-detail-content');
+        const listView = document.getElementById('member-grooming-list-view');
+        const detailView = document.getElementById('member-grooming-detail-view');
+        if (!reservation || !detailContent || !listView || !detailView) return;
+
+        detailContent.replaceChildren();
+
+        const fieldLabels = {
+            age: '年齡',
+            gender: '性別',
+            pregnant: '懷孕狀態',
+            taking_meds: '目前用藥',
+            meds_reason: '用藥原因',
+            has_allergy: '是否有過敏',
+            allergy_source: '過敏來源',
+            shampoo_allergy: '洗劑過敏',
+            conditions: '健康狀況',
+            can_stand: '能否久站',
+            dislike_touch: '不喜歡觸摸部位',
+            other_diseases: '其他疾病',
+            wash_space: '清洗空間',
+            bathroom_type: '浴室類型',
+            drain: '排水狀況',
+            shelter: '遮蔽狀況',
+            safety_net: '安全網',
+            wash_other_text: '清洗空間補充',
+            space_checks: '空間確認項目',
+            dry_area: '吹乾區域',
+            socket_distance_m: '插座距離（公尺）',
+            dry_checks: '吹乾區域確認項目',
+            safety_checks: '安全確認項目',
+            balcony_gap: '陽台間隙',
+            floor_slippery: '地板是否濕滑',
+            other_pets: '家中其他寵物',
+            owner_watch: '飼主是否在場',
+            house_type: '住家型態',
+            good_soundproof: '隔音狀況',
+            noise_rule: '社區噪音規範',
+            noise_hours: '噪音限制時段',
+            parking: '停車方式',
+            valuables: '高價／易碎物品',
+            cleaning_scope_acknowledged: '已確認清潔範圍',
+            groomer_id: '美容師編號',
+            groomer_name: '美容師姓名',
+            groomer_title: '美容師職稱',
+            time: '預約時段',
+            price: '單隻服務費'
+        };
+
+        const appendValue = (parent, label, value) => {
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-1 sm:grid-cols-[minmax(8rem,1fr)_2fr] gap-1 py-2 border-b border-zera-tan/10 last:border-b-0';
+            const labelElement = document.createElement('dt');
+            labelElement.className = 'text-xs text-zera-black/50';
+            labelElement.textContent = label;
+            const valueElement = document.createElement('dd');
+            valueElement.className = 'text-sm text-zera-black/80 whitespace-pre-wrap break-words';
+
+            if (value && typeof value === 'object') {
+                if (Array.isArray(value) && value.every(item => typeof item !== 'object' || item === null)) {
+                    valueElement.textContent = value.length ? value.join('、') : '無';
+                } else {
+                    const entries = Array.isArray(value)
+                        ? value.map((item, itemIndex) => [String(itemIndex + 1), item])
+                        : Object.entries(value);
+                    if (entries.length === 0) {
+                        valueElement.textContent = '無';
+                    } else {
+                        const nested = document.createElement('dl');
+                        nested.className = 'pl-3 border-l border-zera-tan/20';
+                        entries.forEach(([key, nestedValue]) => {
+                            appendValue(nested, fieldLabels[key] || key, nestedValue);
+                        });
+                        valueElement.appendChild(nested);
+                    }
+                }
+            } else if (typeof value === 'boolean') {
+                valueElement.textContent = value ? '是' : '否';
+            } else {
+                valueElement.textContent = value === null || value === undefined || value === '' ? '未提供' : String(value);
+            }
+
+            row.append(labelElement, valueElement);
+            parent.appendChild(row);
+        };
+
+        const addSection = (title, values) => {
+            const section = document.createElement('section');
+            section.className = 'bg-white rounded-2xl border border-zera-tan/10 p-5 sm:p-6';
+            const heading = document.createElement('h4');
+            heading.className = 'font-bold text-sm tracking-widest text-zera-black border-b border-zera-tan/10 pb-3 mb-2';
+            heading.textContent = title;
+            const fields = document.createElement('dl');
+            const entries = values && typeof values === 'object' && !Array.isArray(values)
+                ? Object.entries(values)
+                : [];
+            if (entries.length) {
+                entries.forEach(([key, value]) => appendValue(fields, fieldLabels[key] || key, value));
+            } else {
+                appendValue(fields, '紀錄', values);
+            }
+            section.append(heading, fields);
+            detailContent.appendChild(section);
+        };
+
+        addSection('預約與聯絡資訊', {
+            '預約編號': reservation.id || '未提供',
+            '預約日期': formatGroomingDate(reservation.created_at),
+            '聯絡人': reservation.contact_name,
+            '聯絡電話': reservation.contact_phone,
+            '服務地址': reservation.address,
+            '寵物數量': reservation.pet_count,
+            '攝影機同意': reservation.camera_consent,
+            '付款末五碼': reservation.payment_last5,
+            '預約狀態': reservation.status
+        });
+
+        const reservedSlots = parseGroomingValue(reservation.reserved_slots);
+        const slots = Array.isArray(reservedSlots) && reservedSlots.length
+            ? reservedSlots
+            : reservation.groomer_id || reservation.reserved_time
+                ? [{ groomer_id: reservation.groomer_id, time: reservation.reserved_time }]
+                : [];
+        addSection('美容師與預約時段', slots.length ? slots : '未提供');
+        addSection('寵物健康狀況', parseGroomingValue(reservation.pet_health) || {});
+        addSection('居家環境評估', parseGroomingValue(reservation.env_assessment) || {});
+        addSection('社區規範與停車', parseGroomingValue(reservation.community_parking) || {});
+        addSection('現場環境保護', parseGroomingValue(reservation.site_protection) || {});
+
+        listView.classList.add('hidden');
+        detailView.classList.remove('hidden');
+    };
+
+    window.backToGroomingList = function() {
+        document.getElementById('member-grooming-detail-view')?.classList.add('hidden');
+        document.getElementById('member-grooming-list-view')?.classList.remove('hidden');
+    };
 
     // ==========================================
     // 2. 登出邏輯 (Logout)
@@ -2110,7 +2334,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (isBooked) {
                     return `<button type="button" disabled class="px-2 py-1 text-[10px] rounded border border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed line-through">${slot} (已約滿)</button>`;
                 } else {
-                    return `<button type="button" onclick="selectGroomerSlot('${g.id}', '${slot}', ${g.price})" class="groom-slot-btn px-2 py-1 text-[10px] rounded border border-zera-tan/40 text-zera-black/70 hover:bg-zera-tan hover:text-white transition-colors tracking-wider">${slot}</button>`;
+                    return `<button type="button" data-gid="${g.id}" data-gname="${g.name}" data-gtitle="${g.title}" data-time="${slot}" data-price="${g.price}" onclick="selectGroomerSlot('${g.id}', '${slot}', ${g.price}, this)" class="groom-slot-btn px-2 py-1 text-[10px] rounded border border-zera-tan/40 text-zera-black/70 hover:bg-zera-tan hover:text-white transition-colors tracking-wider">${slot}</button>`;
                 }
             }).join('');
 
@@ -2136,13 +2360,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 選取美容師與時段的互動邏輯
-    window.selectGroomerSlot = function(groomerId, slot, price) {
+    window.selectGroomerSlot = function(groomerId, slot, price, selectedButton) {
         document.querySelectorAll('.groom-slot-btn').forEach(btn => {
             btn.classList.remove('bg-zera-tan', 'text-white');
             btn.classList.add('text-zera-black/70');
         });
 
-        const activeBtn = event.target;
+        const activeBtn = selectedButton;
         activeBtn.classList.remove('text-zera-black/70');
         activeBtn.classList.add('bg-zera-tan', 'text-white');
 
@@ -2150,6 +2374,14 @@ document.addEventListener('DOMContentLoaded', () => {
         groomingState.selectedGroomer = groomer;
         groomingState.selectedTime = slot;
         groomingState.amount = price * groomingState.petCount;
+        groomingData.selectedSlots = [];
+        groomingData.selectedSlots.push({
+            groomer_id: groomerId,
+            groomer_name: selectedButton.dataset.gname || '',
+            groomer_title: selectedButton.dataset.gtitle || '',
+            time: slot,
+            price: price
+        });
 
         const toCheckoutBtn = document.getElementById('groom-to-checkout-btn');
         toCheckoutBtn.disabled = false;
@@ -2184,13 +2416,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof showLoader === 'function') showLoader();
 
             try {
-                groomingData.selectedSlots = [{
-                    groomer_id: groomingState.selectedGroomer.id,
-                    groomer_name: groomingState.selectedGroomer.name,
-                    time: groomingState.selectedTime,
-                    amount: groomingState.amount
-                }];
-
                 const { error } = await supabase.from('grooming_reservations').insert([{
                     member_id: currentUser.id,
                     contact_name: groomingData.name,
@@ -2208,9 +2433,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 }]);
                 if (error) throw error;
 
-                alert(`已成功為您預約 ${groomingState.selectedGroomer.name} 匠人的專屬到府服務，並確認收到您的付款資訊！\n我們將在 24 小時內與您聯繫確認細節。`);
+                let historyRefreshError = null;
+                try {
+                    await fetchAndRenderGroomingHistory(currentUser.id);
+                } catch (historyError) {
+                    historyRefreshError = historyError;
+                    console.error('預約已成功寫入，但無法重新載入美容預約紀錄:', historyError);
+                }
+                window.backToGroomingList();
+                document.getElementById('groom-bank-last-5').value = '';
+                document.querySelector('[data-view-target="member-view"]')?.click();
+                document.querySelector('[data-action="switch-member-tab"][data-target="tab-grooming"]')?.click();
+
+                alert(historyRefreshError
+                    ? `預約已成功送出，但美容預約紀錄載入失敗：${historyRefreshError.message}`
+                    : `已成功為您預約 ${groomingState.selectedGroomer.name} 匠人的專屬到府服務，並確認收到您的付款資訊！\n我們將在 24 小時內與您聯繫確認細節。`);
                 
-                // 重置並返回首頁
+                // 重置預約表單
                 document.querySelectorAll('#grooming-step-1 input').forEach(input => {
                     if (input.type === 'checkbox' || input.type === 'radio') {
                         input.checked = input.defaultChecked;
@@ -2233,8 +2472,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 toCheckoutBtn.disabled = true;
                 toCheckoutBtn.textContent = '確認時段，前往結帳 Checkout';
                 
-                document.querySelector('[data-view-target="home-view"]').click();
-                
             } catch (err) {
                 alert('預約失敗：' + err.message);
             } finally {
@@ -2245,3 +2482,256 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// ==========================================
+    // 11. 會員中心：美容預約紀錄與完整詳情頁
+    // ==========================================
+    let currentGroomingRecords = [];
+
+    // 簡易防 XSS 跳脫，避免使用者填寫特殊字元破壞排版
+    function escapeHtml(str) {
+        if (str === null || str === undefined || str === '') return '未填寫';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // 依 groomer_id 補齊美容師姓名與職稱 (相容舊資料)
+    function resolveGroomerInfo(slot) {
+        const matched = (typeof mockGroomersFromSheet !== 'undefined' ? mockGroomersFromSheet : [])
+            .find(g => g.id === slot.groomer_id);
+        return {
+            id: slot.groomer_id || '-',
+            name: slot.groomer_name || matched?.name || `美容師 (${slot.groomer_id || '未指定'})`,
+            title: slot.groomer_title || matched?.title || '專業到府美容師',
+            time: slot.time || '-',
+            price: Number(slot.price) || Number(matched?.price) || 0
+        };
+    }
+
+    // 格式化時間
+    function formatDateTime(isoStr) {
+        const d = new Date(isoStr);
+        if (isNaN(d)) return '-';
+        return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    // 讀取會員歷史美容預約紀錄
+    async function fetchAndRenderGroomingHistory(userId) {
+        const container = document.getElementById('member-grooming-container');
+        if (!container || !userId) return;
+
+        try {
+            const { data, error } = await supabase
+                .from('grooming_reservations')
+                .select('*')
+                .eq('member_id', userId)
+                .order('created_at', { ascending: false });
+
+            if (error) throw error;
+            currentGroomingRecords = data || [];
+
+            if (currentGroomingRecords.length === 0) {
+                container.innerHTML = '<p class="text-center py-8 text-zera-black/50 text-sm italic">目前尚無到府美容預約紀錄。</p>';
+                return;
+            }
+
+            container.innerHTML = currentGroomingRecords.map(rec => {
+                const rawSlots = typeof rec.reserved_slots === 'string' ? JSON.parse(rec.reserved_slots) : (rec.reserved_slots || []);
+                const resolvedSlots = Array.isArray(rawSlots) ? rawSlots.map(resolveGroomerInfo) : [];
+                const totalAmount = resolvedSlots.reduce((sum, s) => sum + s.price, 0);
+
+                const slotSummaryHtml = resolvedSlots.map(s => `
+                    <span class="inline-block bg-zera-cream/60 text-zera-black text-xs px-2.5 py-1 rounded-md mr-1.5 mb-1">
+                        ${escapeHtml(s.name)}｜${escapeHtml(s.time)}
+                    </span>
+                `).join('') || '<span class="text-xs text-zera-black/40">無時段紀錄</span>';
+
+                const isCancelled = rec.status === '已取消';
+                const statusClass = isCancelled
+                    ? 'bg-gray-200 text-gray-600'
+                    : (rec.status === '已完成' ? 'bg-zera-cream text-zera-black/60' : 'bg-zera-tan text-zera-cream');
+
+                const shortId = String(rec.id || '').slice(0, 8).toUpperCase();
+
+                return `
+                    <div class="bg-white rounded-2xl border border-zera-tan/15 p-5 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-all duration-300">
+                        <div class="flex-1 min-w-0 w-full">
+                            <div class="flex items-center gap-3 mb-2 flex-wrap">
+                                <span class="font-serif text-sm font-bold tracking-wider text-zera-black">#GR-${shortId}</span>
+                                <span class="text-[10px] px-2.5 py-0.5 rounded-sm tracking-widest ${statusClass}">${escapeHtml(rec.status || '處理中')}</span>
+                                <span class="text-xs text-zera-black/50">服務寵物：${rec.pet_count || 1} 隻</span>
+                            </div>
+                            <p class="text-xs text-zera-black/50 mb-2">預約建立時間：${formatDateTime(rec.created_at)}</p>
+                            <div class="mt-2">${slotSummaryHtml}</div>
+                            <p class="text-xs text-zera-black/60 mt-2 truncate">服務地址：${escapeHtml(rec.address)}</p>
+                        </div>
+                        <div class="w-full md:w-auto flex flex-row md:flex-col items-center justify-between md:items-end gap-3 border-t md:border-t-0 border-zera-cream pt-4 md:pt-0 shrink-0">
+                            <span class="font-serif text-lg text-zera-tan font-bold">NT$ ${totalAmount.toLocaleString()}</span>
+                            <button type="button" onclick="window.openGroomingDetail('${rec.id}')" class="text-xs border border-zera-tan/50 text-zera-tan hover:bg-zera-tan hover:text-zera-cream px-5 py-2 rounded-full transition-colors tracking-widest font-bold">
+                                查看詳情
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            console.error('讀取美容預約紀錄失敗:', err);
+            container.innerHTML = `<p class="text-center py-8 text-red-700 text-sm">載入預約紀錄失敗：${escapeHtml(err.message)}</p>`;
+        }
+    }
+
+    // 點擊「查看詳情」跳轉至單筆完整資訊頁
+    window.openGroomingDetail = function(reservationId) {
+        const rec = currentGroomingRecords.find(r => String(r.id) === String(reservationId));
+        if (!rec) return;
+
+        const rawSlots = typeof rec.reserved_slots === 'string' ? JSON.parse(rec.reserved_slots) : (rec.reserved_slots || []);
+        const resolvedSlots = Array.isArray(rawSlots) ? rawSlots.map(resolveGroomerInfo) : [];
+        const totalAmount = resolvedSlots.reduce((sum, s) => sum + s.price, 0);
+
+        const ph = typeof rec.pet_health === 'string' ? JSON.parse(rec.pet_health) : (rec.pet_health || {});
+        const env = typeof rec.env_assessment === 'string' ? JSON.parse(rec.env_assessment) : (rec.env_assessment || {});
+        const cp = typeof rec.community_parking === 'string' ? JSON.parse(rec.community_parking) : (rec.community_parking || {});
+        const sp = typeof rec.site_protection === 'string' ? JSON.parse(rec.site_protection) : (rec.site_protection || {});
+
+        const fmtArr = (arr) => (Array.isArray(arr) && arr.length > 0) ? arr.map(escapeHtml).join('、') : '無 / 未勾選';
+        const shortId = String(rec.id || '').slice(0, 8).toUpperCase();
+
+        // 相容舊版純陣列 env_assessment
+        const envHtml = Array.isArray(env)
+            ? `<p class="text-sm text-zera-black/80">${fmtArr(env)}</p>`
+            : `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <div class="bg-zera-cream/20 p-4 rounded-xl space-y-1.5">
+                        <p class="text-xs font-bold text-zera-tan mb-2">清洗與動線空間</p>
+                        <p><span class="text-zera-black/50">預計清洗空間：</span>${fmtArr(env.wash_space)}</p>
+                        <p><span class="text-zera-black/50">浴室類型：</span>${fmtArr(env.bathroom_type)}</p>
+                        ${env.wash_other_text ? `<p><span class="text-zera-black/50">其他清洗區域：</span>${escapeHtml(env.wash_other_text)}</p>` : ''}
+                        <p><span class="text-zera-black/50">陽台條件：</span>排水(${escapeHtml(env.balcony?.drain || '不適用')}) / 遮蔽(${escapeHtml(env.balcony?.shelter || '不適用')}) / 安全網(${escapeHtml(env.balcony?.safety_net || '不適用')})</p>
+                        <p><span class="text-zera-black/50">空間動線符合項目：</span>${fmtArr(env.space_checks)}</p>
+                    </div>
+                    <div class="bg-zera-cream/20 p-4 rounded-xl space-y-1.5">
+                        <p class="text-xs font-bold text-zera-tan mb-2">吹整、電力與防逃脫安全</p>
+                        <p><span class="text-zera-black/50">吹乾區域：</span>${fmtArr(env.dry_area)}</p>
+                        <p><span class="text-zera-black/50">距離最近插座：</span>${escapeHtml(env.socket_distance_m)} 公尺</p>
+                        <p><span class="text-zera-black/50">吹整環境確認：</span>${fmtArr(env.dry_checks)}</p>
+                        <p><span class="text-zera-black/50">安全與防逃脫：</span>${fmtArr(env.safety_checks)}</p>
+                        <p><span class="text-zera-black/50">陽台欄杆間隙過大：</span>${escapeHtml(env.balcony_gap)}</p>
+                        <p><span class="text-zera-black/50">地板容易打滑：</span>${escapeHtml(env.floor_slippery)}</p>
+                        <p><span class="text-zera-black/50">家中其他寵物：</span>${escapeHtml(env.other_pets)}</p>
+                        <p><span class="text-zera-black/50">飼主在旁觀看：</span>${escapeHtml(env.owner_watch)}</p>
+                    </div>
+                </div>
+            `;
+
+        const detailEl = document.getElementById('member-grooming-detail-content');
+        detailEl.innerHTML = `
+            <!-- 區塊 0：預約摘要與受理美容師 / 時段 -->
+            <div class="bg-white rounded-2xl border border-zera-tan/20 p-6 space-y-5 shadow-sm">
+                <div class="flex flex-wrap justify-between items-start gap-4 border-b border-zera-tan/10 pb-4">
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <h4 class="font-serif text-lg font-bold text-zera-black">#GR-${shortId}</h4>
+                            <span class="text-xs px-2.5 py-0.5 rounded bg-zera-tan text-zera-cream tracking-widest">${escapeHtml(rec.status || '處理中')}</span>
+                        </div>
+                        <p class="text-xs text-zera-black/50 mt-1">建立時間：${formatDateTime(rec.created_at)}</p>
+                    </div>
+                    <div class="text-left sm:text-right">
+                        <p class="text-xs text-zera-black/50">網銀轉帳末 5 碼：${escapeHtml(rec.payment_last5)}</p>
+                        <p class="font-serif text-xl font-bold text-zera-tan mt-0.5">NT$ ${totalAmount.toLocaleString()}</p>
+                    </div>
+                </div>
+
+                <!-- 預約時段與受理美容師 -->
+                <div>
+                    <h5 class="text-xs font-bold tracking-widest text-zera-tan uppercase mb-3">受理美容師與預約服務時間</h5>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        ${resolvedSlots.map(s => `
+                            <div class="flex justify-between items-center p-4 rounded-xl bg-zera-cream/30 border border-zera-tan/20">
+                                <div>
+                                    <p class="font-bold text-sm text-zera-black">${escapeHtml(s.name)} <span class="text-[11px] font-normal text-zera-tan ml-1">${escapeHtml(s.title)}</span></p>
+                                    <p class="text-xs text-zera-black/70 mt-1">預約時段：<span class="font-bold">${escapeHtml(s.time)}</span></p>
+                                    <p class="text-[11px] text-zera-black/40 mt-0.5">美容師編號：${escapeHtml(s.id)}</p>
+                                </div>
+                                <div class="font-serif text-sm font-bold text-zera-tan shrink-0">NT$ ${s.price.toLocaleString()}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- 聯絡與基本服務資訊 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm pt-2 border-t border-zera-tan/10">
+                    <p><span class="text-zera-black/50">聯絡人：</span>${escapeHtml(rec.contact_name)}</p>
+                    <p><span class="text-zera-black/50">聯絡電話：</span>${escapeHtml(rec.contact_phone)}</p>
+                    <p class="sm:col-span-2"><span class="text-zera-black/50">服務地址：</span>${escapeHtml(rec.address)}</p>
+                    <p><span class="text-zera-black/50">服務寵物數量：</span>${rec.pet_count || 1} 隻</p>
+                    <p><span class="text-zera-black/50">全程配戴攝影機同意：</span>
+                        <span class="font-bold ${rec.camera_consent ? 'text-emerald-700' : 'text-red-600'}">${rec.camera_consent ? '是，已同意' : '否'}</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- 區塊 1：一、寶貝身體狀況 -->
+            <div class="bg-white rounded-2xl border border-zera-tan/20 p-6 space-y-3 shadow-sm text-sm">
+                <h5 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2">一、寶貝身體狀況</h5>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <p><span class="text-zera-black/50">年齡：</span>${escapeHtml(ph.age)}</p>
+                    <p><span class="text-zera-black/50">性別：</span>${escapeHtml(ph.gender)}</p>
+                    <p><span class="text-zera-black/50">是否懷孕：</span>${escapeHtml(ph.pregnant || '不適用')}</p>
+                    <p><span class="text-zera-black/50">能否久站：</span>${escapeHtml(ph.can_stand)}</p>
+                    <p class="sm:col-span-2"><span class="text-zera-black/50">正在服用藥物：</span>${ph.taking_meds ? `是（原因：${escapeHtml(ph.meds_reason)}）` : '否'}</p>
+                    <p class="sm:col-span-3"><span class="text-zera-black/50">過敏體質：</span>${ph.has_allergy ? `是（過敏原：${escapeHtml(ph.allergy_source)}／洗毛精過敏原：${escapeHtml(ph.shampoo_allergy)}）` : '否'}</p>
+                    <p class="sm:col-span-3"><span class="text-zera-black/50">行為與健康狀況勾選：</span>${fmtArr(ph.conditions)}</p>
+                    <p class="sm:col-span-3"><span class="text-zera-black/50">討厭被觸摸的部位：</span>${escapeHtml(ph.dislike_touch)}</p>
+                    <p class="sm:col-span-3"><span class="text-zera-black/50">其餘疾病說明：</span>${escapeHtml(ph.other_diseases)}</p>
+                </div>
+            </div>
+
+            <!-- 區塊 2：二、環境調查 -->
+            <div class="bg-white rounded-2xl border border-zera-tan/20 p-6 space-y-4 shadow-sm">
+                <h5 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2">二、環境調查</h5>
+                ${envHtml}
+            </div>
+
+            <!-- 區塊 3：三、社區規範與交通停車 -->
+            <div class="bg-white rounded-2xl border border-zera-tan/20 p-6 space-y-3 shadow-sm text-sm">
+                <h5 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2">三、社區規範與交通停車</h5>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <p><span class="text-zera-black/50">住家型態：</span>${escapeHtml(cp.house_type)}</p>
+                    <p><span class="text-zera-black/50">公寓隔音良好：</span>${cp.good_soundproof ? '是' : '否 / 未勾選'}</p>
+                    <p class="sm:col-span-2"><span class="text-zera-black/50">社區午休/晚間噪音管制：</span>${escapeHtml(cp.noise_rule)}${cp.noise_rule === '是' ? `（管制時間：${escapeHtml(cp.noise_hours)}）` : ''}</p>
+                    <p class="sm:col-span-2"><span class="text-zera-black/50">住家附近停車位：</span>${fmtArr(cp.parking)}</p>
+                </div>
+            </div>
+
+            <!-- 區塊 4：四、現場環境保護與清潔歸屬 -->
+            <div class="bg-white rounded-2xl border border-zera-tan/20 p-6 space-y-3 shadow-sm text-sm">
+                <h5 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2">四、現場環境保護與清潔歸屬</h5>
+                <p><span class="text-zera-black/50">吹整區高價/易碎品調查：</span>${escapeHtml(sp.valuables)}</p>
+                <p><span class="text-zera-black/50">事前評估與清潔歸屬聲明：</span>
+                    <span class="font-bold text-emerald-700">${sp.cleaning_scope_acknowledged ? '已詳閱並同意（僅限操作區地面落毛與排水孔毛髮）' : '未確認'}</span>
+                </p>
+            </div>
+        `;
+
+        // 切換至詳情視圖
+        document.getElementById('member-grooming-list-view')?.classList.add('hidden');
+        document.getElementById('member-grooming-detail-view')?.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // 返回列表視圖
+    window.backToGroomingList = function() {
+        document.getElementById('member-grooming-detail-view')?.classList.add('hidden');
+        document.getElementById('member-grooming-list-view')?.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // 每次點選 Sidebar 的「美容預約紀錄」時，確保回到列表頁並刷新最新資料
+    document.querySelector('[data-action="switch-member-tab"][data-target="tab-grooming"]')?.addEventListener('click', () => {
+        window.backToGroomingList();
+        if (currentUser) fetchAndRenderGroomingHistory(currentUser.id);
+    });
