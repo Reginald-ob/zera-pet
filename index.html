@@ -279,7 +279,7 @@
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between md:justify-start gap-4 w-full mb-4">
                             <h3 class="font-serif text-xl sm:text-2xl text-zera-black truncate">
-                                <span id="member-name-display">林貴賓</span> <span class="text-xs sm:text-sm font-sans text-zera-black/60 font-normal">先生</span>
+                                <span id="member-name-display">貴賓</span> <span class="text-xs sm:text-sm font-sans text-zera-black/60 font-normal">貴賓</span>
                             </h3>
                             <!-- 登出按鈕 -->
                             <button data-action="logout" class="text-[10px] border border-zera-tan/40 text-zera-black/60 hover:text-white hover:bg-zera-tan px-3 py-1.5 rounded-full transition-colors tracking-widest uppercase shadow-sm shrink-0">
@@ -432,11 +432,60 @@
 
                     <!-- 標籤頁 2: 帳戶設定 (初始隱藏) -->
                     <div id="tab-profile" class="member-tab-content hidden">
-                        <h3 class="font-serif text-xl tracking-widest text-zera-black mb-6 border-b border-zera-tan/20 pb-4">PROFILE SETTINGS</h3>
-                        <!-- 留白給後續表單實作 -->
-                        <div class="bg-white rounded-2xl border border-zera-tan/10 p-8 text-center text-zera-black/50 text-sm">
-                            會員資料修改表單預留區塊
+                        <div class="flex justify-between items-center mb-6 border-b border-zera-tan/20 pb-4">
+                            <h3 class="font-serif text-xl tracking-widest text-zera-black uppercase">PROFILE SETTINGS</h3>
+                            <span class="text-xs text-zera-tan tracking-widest">帳戶設定</span>
                         </div>
+
+                        <!-- 新註冊／未完善資料引導橫幅 (預設隱藏) -->
+                        <div id="profile-onboarding-banner" class="hidden mb-6 p-4 rounded-2xl bg-amber-50 border border-zera-tan/40 flex items-start gap-3">
+                            <svg class="w-5 h-5 text-zera-tan shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <div class="text-xs sm:text-sm text-zera-black/80 leading-relaxed">
+                                <p class="font-bold text-zera-tan mb-0.5">歡迎加入 ZERA！請先完善您的基本資料與愛寵檔案</p>
+                                <p class="text-zera-black/60">完成填寫後，系統將同步顯示您的會員姓名，並加速後續結帳與到府美容預約流程。</p>
+                            </div>
+                        </div>
+
+                        <form id="profile-form" class="space-y-8">
+                            <!-- 區塊 A：飼主基本資料 -->
+                            <div class="bg-white rounded-2xl border border-zera-tan/15 p-6 sm:p-8 shadow-sm space-y-5">
+                                <h4 class="font-serif text-base font-bold text-zera-tan border-b border-zera-tan/10 pb-2 tracking-wider">一、飼主基本資料</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div>
+                                        <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">姓名（將同步至會員中心顯示名稱） *</label>
+                                        <input type="text" id="profile-name" required placeholder="請輸入您的姓名" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm text-zera-black focus:outline-none focus:border-zera-tan transition-colors">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">聯絡電話 *</label>
+                                        <input type="tel" id="profile-phone" required placeholder="例：0912345678" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm text-zera-black focus:outline-none focus:border-zera-tan transition-colors">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="block text-xs tracking-widest mb-1.5 text-zera-black/70">聯絡／常用配送地址 *</label>
+                                        <input type="text" id="profile-address" required placeholder="請輸入完整地址（縣市、區域、路街號樓）" class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm text-zera-black focus:outline-none focus:border-zera-tan transition-colors">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 區塊 B：愛寵資訊（支援多隻新增） -->
+                            <div class="bg-white rounded-2xl border border-zera-tan/15 p-6 sm:p-8 shadow-sm space-y-5">
+                                <div class="flex flex-wrap justify-between items-center gap-3 border-b border-zera-tan/10 pb-2">
+                                    <h4 class="font-serif text-base font-bold text-zera-tan tracking-wider">二、愛寵檔案資訊</h4>
+                                    <button type="button" id="add-pet-profile-btn" class="text-xs border border-zera-tan/40 text-zera-tan hover:bg-zera-tan hover:text-zera-cream px-3.5 py-1.5 rounded-full transition-colors font-bold tracking-widest">
+                                        + 新增愛寵
+                                    </button>
+                                </div>
+
+                                <!-- 動態寵物卡片容器 -->
+                                <div id="profile-pets-container" class="space-y-4"></div>
+                            </div>
+
+                            <!-- 儲存按鈕 -->
+                            <div class="flex justify-end">
+                                <button type="submit" id="save-profile-btn" class="w-full sm:w-auto border border-zera-tan bg-zera-tan text-zera-cream hover:bg-transparent hover:text-zera-tan font-serif tracking-widest px-10 py-3.5 rounded-full transition-all duration-300 text-xs uppercase shadow-md">
+                                    儲存設定 Save Profile
+                                </button>
+                            </div>
+                        </form>
                     </div>
 
                 </div>

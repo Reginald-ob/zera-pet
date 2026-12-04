@@ -4,6 +4,7 @@
     
     // Auth 狀態
     let currentUser = null; 
+    let currentMemberProfile = null;
     let isLoginMode = true; 
 
     // 購物車與 Modal 狀態
@@ -278,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (session) {
                 currentUser = session.user;
-                await fetchAndRenderMemberData(currentUser.id, currentUser.email);
+                await fetchAndRenderMemberData(currentUser.id, currentUser.email, { redirectIfIncomplete: true });
             }
         } catch (error) {
             console.error('檢查登入狀態時發生錯誤：', error);
@@ -484,7 +485,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (error) throw error;
 
                     currentUser = data.user;
-                    await fetchAndRenderMemberData(currentUser.id, currentUser.email);
+                    sessionStorage.removeItem(`zera_profile_guided_${currentUser.id}`);
+                    document.querySelector('[data-view-target="member-view"]')?.click();
+                    await fetchAndRenderMemberData(currentUser.id, currentUser.email, { redirectIfIncomplete: true });
                     alert('登入成功！歡迎回到 ZERA。');
                 } else {
                     const phone = document.getElementById('auth-phone').value;
@@ -507,13 +510,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     currentUser = authData.user;
                     if (currentUser) {
-                        await fetchAndRenderMemberData(currentUser.id, currentUser.email);
+                        sessionStorage.removeItem(`zera_profile_guided_${currentUser.id}`);
+                        document.querySelector('[data-view-target="member-view"]')?.click();
+                        await fetchAndRenderMemberData(currentUser.id, currentUser.email, { redirectIfIncomplete: true });
+                    } else {
+                        document.querySelector('[data-view-target="member-view"]')?.click();
                     }
                     alert('註冊成功！已為您開啟專屬會員權益。');
                 }
 
                 authForm.reset();
-                document.querySelector('[data-view-target="member-view"]').click();
             } catch (error) {
                 let errorMsg = error.message;
                 if (errorMsg.includes('Invalid login credentials')) errorMsg = '帳號或密碼錯誤。';
@@ -592,30 +598,47 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // 獲取並渲染會員中心資料
     // ==========================================
-    async function fetchAndRenderMemberData(userId, email) {
+    async function fetchAndRenderMemberData(userId, email, options = {}) {
         try {
-            const { data: memberData, error: memberError } = await supabase
+            const { data, error } = await supabase
                 .from('members')
-                .select('phone_number, tier, pet_preference, total_spent, reward_points')
+                .select('full_name, phone_number, address, pets_info, profile_completed, tier, pet_preference, total_spent, reward_points')
                 .eq('id', userId)
-                .single();
+                .maybeSingle();
 
-            if (memberError) throw memberError;
+            if (error) throw error;
 
-            if (memberData) {
-                const namePrefix = email ? email.split('@')[0] : '會員';
-                const memberNameDisplay = document.getElementById('member-name-display');
-                if (memberNameDisplay) memberNameDisplay.textContent = namePrefix;
+            currentMemberProfile = data || {};
 
+            const displayName = (data?.full_name && data.full_name.trim())
+                ? data.full_name.trim()
+                : (email ? email.split('@')[0] : '貴賓');
+            const memberNameDisplay = document.getElementById('member-name-display');
+            if (memberNameDisplay) memberNameDisplay.textContent = displayName;
+
+            populateProfileForm(data);
+
+            const isProfileIncomplete = !data || !data.full_name?.trim() || !data.address?.trim();
+            const onboardingBanner = document.getElementById('profile-onboarding-banner');
+            if (onboardingBanner) {
+                onboardingBanner.classList.toggle('hidden', !isProfileIncomplete);
+            }
+
+            if (isProfileIncomplete && options.redirectIfIncomplete) {
+                const guideKey = `zera_profile_guided_${userId}`;
+                if (!sessionStorage.getItem(guideKey)) {
+                    sessionStorage.setItem(guideKey, '1');
+                    redirectToProfileSettings();
+                }
+            }
+
+            if (data) {
+                const totalSpent = Number(data.total_spent) || 0;
+                const rewardPoints = Number(data.reward_points) || 0;
                 const totalSpentDisplay = document.getElementById('member-total-spent');
                 const rewardPointsDisplay = document.getElementById('member-reward-points');
-                const totalSpent = Number(memberData.total_spent) || 0;
-                const rewardPoints = Number(memberData.reward_points) || 0;
                 if (totalSpentDisplay) totalSpentDisplay.textContent = `NT$ ${totalSpent.toLocaleString()}`;
-                if (rewardPointsDisplay) {
-                    rewardPointsDisplay.innerHTML = `${rewardPoints.toLocaleString()} <span class="text-[10px] sm:text-xs">pts</span>`;
-                }
-
+                if (rewardPointsDisplay) rewardPointsDisplay.innerHTML = `${rewardPoints.toLocaleString()} <span class="text-xs sm:text-sm">pts</span>`;
                 // 2. 嘗試獲取訂單來計算 D/C/E 並動態渲染歷史訂單
                 // ★ 注意：這裡改成 select('*') 以獲取完整訂單欄位，並照建立時間倒序
                 const { data: ordersData, error: ordersError } = await supabase
@@ -702,10 +725,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const dogProgressPercent = calculateProgressWidth(dogSpent);
                 const catProgressPercent = calculateProgressWidth(catSpent);
 
-                if (memberData.pet_preference === '狗派') {
+                if (data.pet_preference === '狗派') {
                     applyProgressStyle('dog', true);
                     applyProgressStyle('cat', false);
-                } else if (memberData.pet_preference === '貓派') {
+                } else if (data.pet_preference === '貓派') {
                     applyProgressStyle('dog', false);
                     applyProgressStyle('cat', true);
                 } else {
@@ -2478,6 +2501,208 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (typeof hideLoader === 'function') hideLoader();
                 groomSubmitBtn.disabled = false;
                 groomSubmitBtn.textContent = '確認送出預約 Submit';
+            }
+        });
+    }
+
+    // ==========================================
+    // 12. 會員中心：帳戶設定 (Profile Settings) 與新戶引導
+    // ==========================================
+
+    function redirectToProfileSettings() {
+        document.querySelectorAll('.view-section').forEach(sec => {
+            sec.classList.remove('block');
+            sec.classList.add('hidden');
+        });
+        const memberView = document.getElementById('member-view');
+        if (memberView) {
+            memberView.classList.remove('hidden');
+            memberView.classList.add('block');
+        }
+
+        const profileTabBtn = document.querySelector('[data-action="switch-member-tab"][data-target="tab-profile"]');
+        if (profileTabBtn) profileTabBtn.click();
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function createPetCardHtml(pet = {}, index = 0) {
+        const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[char]);
+        const typeVal = pet.type || '犬';
+        const genderVal = pet.gender || '公';
+
+        return `
+            <div class="pet-profile-card p-4 sm:p-5 rounded-xl bg-zera-cream/20 border border-zera-tan/20 space-y-4 relative">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs font-bold tracking-widest text-zera-tan pet-card-label">愛寵 #${index + 1}</span>
+                    <button type="button" class="remove-pet-btn text-[11px] text-zera-black/40 hover:text-red-700 transition-colors underline">移除</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-sm">
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">愛寵名字</label>
+                        <input type="text" data-pet-field="name" value="${safe(pet.name)}" placeholder="例：Zeus" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">種類</label>
+                        <select data-pet-field="type" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                            <option value="犬" ${typeVal === '犬' ? 'selected' : ''}>犬</option>
+                            <option value="貓" ${typeVal === '貓' ? 'selected' : ''}>貓</option>
+                            <option value="其他" ${typeVal === '其他' ? 'selected' : ''}>其他</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">品種</label>
+                        <input type="text" data-pet-field="breed" value="${safe(pet.breed)}" placeholder="例：杜賓、邊境牧羊犬" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">性別</label>
+                        <select data-pet-field="gender" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                            <option value="公" ${genderVal === '公' ? 'selected' : ''}>公</option>
+                            <option value="母" ${genderVal === '母' ? 'selected' : ''}>母</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">年齡 / 生日</label>
+                        <input type="text" data-pet-field="age" value="${safe(pet.age)}" placeholder="例：3歲 / 2023.05" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zera-black/60 mb-1">體重 (kg)</label>
+                        <input type="text" data-pet-field="weight" value="${safe(pet.weight)}" placeholder="例：18.5" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block text-[11px] text-zera-black/60 mb-1">愛寵備註（過敏源、個性、飲食習慣等）</label>
+                        <input type="text" data-pet-field="notes" value="${safe(pet.notes)}" placeholder="例：對雞肉過敏、怕吹風機聲音" class="w-full bg-white border border-zera-tan/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-zera-tan">
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function refreshPetCardsUI() {
+        const cards = document.querySelectorAll('#profile-pets-container .pet-profile-card');
+        cards.forEach((card, index) => {
+            const label = card.querySelector('.pet-card-label');
+            if (label) label.textContent = `愛寵 #${index + 1}`;
+            const removeBtn = card.querySelector('.remove-pet-btn');
+            if (removeBtn) {
+                removeBtn.classList.toggle('hidden', cards.length <= 1);
+                removeBtn.onclick = () => {
+                    card.remove();
+                    refreshPetCardsUI();
+                };
+            }
+        });
+    }
+
+    function populateProfileForm(memberData) {
+        const nameInput = document.getElementById('profile-name');
+        const phoneInput = document.getElementById('profile-phone');
+        const addressInput = document.getElementById('profile-address');
+        const petsContainer = document.getElementById('profile-pets-container');
+        if (!nameInput || !phoneInput || !addressInput || !petsContainer) return;
+
+        nameInput.value = memberData?.full_name || '';
+        phoneInput.value = memberData?.phone_number || '';
+        addressInput.value = memberData?.address || '';
+
+        let pets = [];
+        if (memberData?.pets_info) {
+            try {
+                pets = typeof memberData.pets_info === 'string'
+                    ? JSON.parse(memberData.pets_info)
+                    : memberData.pets_info;
+            } catch (error) {
+                console.error('無法解析會員愛寵資料:', error);
+            }
+        }
+        if (!Array.isArray(pets) || pets.length === 0) {
+            pets = [{}];
+        }
+
+        petsContainer.innerHTML = pets.map((pet, index) => createPetCardHtml(pet || {}, index)).join('');
+        refreshPetCardsUI();
+    }
+
+    document.getElementById('add-pet-profile-btn')?.addEventListener('click', () => {
+        const petsContainer = document.getElementById('profile-pets-container');
+        if (!petsContainer) return;
+        const count = petsContainer.querySelectorAll('.pet-profile-card').length;
+        petsContainer.insertAdjacentHTML('beforeend', createPetCardHtml({}, count));
+        refreshPetCardsUI();
+    });
+
+    const profileForm = document.getElementById('profile-form');
+    if (profileForm) {
+        profileForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!currentUser) {
+                alert('請先登入會員帳號');
+                return;
+            }
+
+            const fullName = document.getElementById('profile-name').value.trim();
+            const phone = document.getElementById('profile-phone').value.trim();
+            const address = document.getElementById('profile-address').value.trim();
+            if (!fullName || !phone || !address) {
+                alert('請完整填寫姓名、聯絡電話與常用地址。');
+                return;
+            }
+
+            const petsInfo = [];
+            document.querySelectorAll('#profile-pets-container .pet-profile-card').forEach(card => {
+                const pet = {
+                    name: card.querySelector('[data-pet-field="name"]')?.value.trim() || '',
+                    type: card.querySelector('[data-pet-field="type"]')?.value || '犬',
+                    breed: card.querySelector('[data-pet-field="breed"]')?.value.trim() || '',
+                    gender: card.querySelector('[data-pet-field="gender"]')?.value || '公',
+                    age: card.querySelector('[data-pet-field="age"]')?.value.trim() || '',
+                    weight: card.querySelector('[data-pet-field="weight"]')?.value.trim() || '',
+                    notes: card.querySelector('[data-pet-field="notes"]')?.value.trim() || ''
+                };
+                if (pet.name || pet.breed || pet.age || pet.weight || pet.notes) {
+                    petsInfo.push(pet);
+                }
+            });
+
+            const saveBtn = document.getElementById('save-profile-btn');
+            saveBtn.disabled = true;
+            saveBtn.textContent = '儲存中 Saving...';
+            if (typeof showLoader === 'function') showLoader();
+
+            try {
+                const payload = {
+                    id: currentUser.id,
+                    full_name: fullName,
+                    phone_number: phone,
+                    address,
+                    pets_info: petsInfo,
+                    profile_completed: true
+                };
+                const { error } = await supabase
+                    .from('members')
+                    .upsert(payload, { onConflict: 'id' });
+
+                if (error) throw error;
+
+                currentMemberProfile = { ...(currentMemberProfile || {}), ...payload };
+                const memberNameDisplay = document.getElementById('member-name-display');
+                if (memberNameDisplay) memberNameDisplay.textContent = fullName;
+                document.getElementById('profile-onboarding-banner')?.classList.add('hidden');
+
+                alert('會員與愛寵資料已成功儲存！');
+            } catch (error) {
+                console.error('儲存帳戶設定失敗:', error);
+                alert(`儲存失敗：${error.message}`);
+            } finally {
+                if (typeof hideLoader === 'function') hideLoader();
+                saveBtn.disabled = false;
+                saveBtn.textContent = '儲存設定 Save Profile';
             }
         });
     }
