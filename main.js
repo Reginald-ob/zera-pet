@@ -52,6 +52,12 @@
     window.showLoader = () => document.getElementById('global-loader')?.classList.remove('hidden');
     window.hideLoader = () => document.getElementById('global-loader')?.classList.add('hidden');
 
+    // 強制恢復頁面上下滾動（防止手機版彈窗關閉或切換頁面後畫面鎖死）
+    function unlockPageScroll() {
+        document.body.style.overflow = '';
+        document.documentElement.style.overflow = '';
+    }
+
     // ==========================================
     // 2. 購物車核心邏輯 (Cart Management)
     // ==========================================
@@ -343,6 +349,12 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const targetId = btn.getAttribute('data-view-target');
             if (!targetId) return;
+
+            // 切換視圖前，確保關閉開啟中的詳情彈窗並恢復頁面滾動
+            if (typeof window.closeOrderDetails === 'function') {
+                window.closeOrderDetails(true);
+            }
+            unlockPageScroll();
 
             if (targetId === 'grooming-view') {
                 if (!currentUser) {
@@ -1990,76 +2002,16 @@ document.addEventListener('DOMContentLoaded', () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const orderDetailsModal = document.getElementById('order-details-modal');
-    const orderDetailsContent = document.getElementById('order-details-content');
-    const closeOrderDetailsButton = document.querySelector('[data-action="close-order-details"]');
-
-    window.openOrderDetails = function(orderId) {
-        const order = currentOrdersData.find(item => item.order_id === orderId);
-        if (!order) {
-            console.warn('找不到訂單明細:', orderId);
-            return;
-        }
-
-        const items = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
-        const itemsContainer = document.getElementById('modal-detail-items');
-        const date = new Date(order.created_at);
-        const dateText = isNaN(date)
-            ? ''
-            : `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-        const itemsAmount = Number(order.items_amount) || 0;
-        const shippingFee = Number(order.shipping_fee) || 0;
-
-        document.getElementById('modal-detail-id').textContent = `Order ID: ${order.order_id}`;
-        document.getElementById('modal-detail-date').textContent = `Date: ${dateText}`;
-        document.getElementById('modal-detail-status').textContent = `Status: ${order.status}`;
-        document.getElementById('modal-detail-subtotal').textContent = `NT$ ${itemsAmount.toLocaleString()}`;
-        document.getElementById('modal-detail-total').textContent = `NT$ ${(itemsAmount + shippingFee).toLocaleString()}`;
-        itemsContainer.replaceChildren(...items.map(item => {
-            const row = document.createElement('div');
-            row.className = 'flex justify-between gap-3 text-[11px] text-black';
-
-            const description = document.createElement('span');
-            description.textContent = `${item.name} × ${item.quantity}`;
-
-            const amount = document.createElement('span');
-            amount.className = 'shrink-0';
-            amount.textContent = `NT$ ${((Number(item.price) || 0) * (Number(item.quantity) || 0)).toLocaleString()}`;
-
-            row.append(description, amount);
-            return row;
-        }));
-
-        orderDetailsModal.classList.remove('hidden');
-        requestAnimationFrame(() => {
-            orderDetailsModal.classList.remove('opacity-0');
-            orderDetailsContent.classList.remove('scale-95');
-            orderDetailsContent.classList.add('scale-100');
-        });
-    };
-
-    const closeOrderDetails = () => {
-        orderDetailsModal.classList.add('opacity-0');
-        orderDetailsContent.classList.remove('scale-100');
-        orderDetailsContent.classList.add('scale-95');
-        window.setTimeout(() => orderDetailsModal.classList.add('hidden'), 300);
-    };
-
-    if (closeOrderDetailsButton) {
-        closeOrderDetailsButton.addEventListener('click', closeOrderDetails);
-    }
-    if (orderDetailsModal) {
-        orderDetailsModal.addEventListener('click', event => {
-            if (event.target === orderDetailsModal) closeOrderDetails();
-        });
-    }
-    
     // ==========================================
     // 3. 手機版選單開關控制
     // ==========================================
     const mobileMenuToggleBtn = document.querySelector('[data-action="toggle-mobile-menu"]');
     if (mobileMenuToggleBtn) {
         mobileMenuToggleBtn.addEventListener('click', () => {
+            if (typeof window.closeOrderDetails === 'function') {
+                window.closeOrderDetails(true);
+            }
+            unlockPageScroll();
             document.getElementById('mobile-menu').classList.toggle('hidden');
         });
     }
@@ -2074,6 +2026,10 @@ document.addEventListener('DOMContentLoaded', () => {
     navAnchorLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault(); // 阻擋預設跳轉，由 JS 接管
+            if (typeof window.closeOrderDetails === 'function') {
+                window.closeOrderDetails(true);
+            }
+            unlockPageScroll();
             
             // 1. 強制顯示首頁視圖 (home-view)，隱藏其他視圖
             document.querySelectorAll('.view-section').forEach(sec => {
@@ -2195,42 +2151,52 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // 填入基本資訊
         const dateObj = new Date(order.created_at);
+        const dateStr = isNaN(dateObj)
+            ? '-'
+            : `${dateObj.getFullYear()}/${dateObj.getMonth() + 1}/${dateObj.getDate()} ${String(dateObj.getHours()).padStart(2, '0')}:${String(dateObj.getMinutes()).padStart(2, '0')}`;
         document.getElementById('modal-detail-id').textContent = `Order ID: ${order.order_id}`;
-        document.getElementById('modal-detail-date').textContent = `Date: ${dateObj.getFullYear()}/${dateObj.getMonth()+1}/${dateObj.getDate()} ${dateObj.getHours()}:${String(dateObj.getMinutes()).padStart(2,'0')}`;
+        document.getElementById('modal-detail-date').textContent = `Date: ${dateStr}`;
         
         // 判斷付款與訂單狀態
-        let statusText = order.status;
+        let statusText = order.status || '';
         if (order.status === '未結帳') statusText += ' (Pending Payment)';
         if (order.status === '處理中') statusText += ' (Paid & Processing)';
         if (order.status === '已取消') statusText += ' (Cancelled)';
-        document.getElementById('modal-detail-status').innerHTML = `Status: <span class="${order.status==='未結帳'?'text-red-600':''}">${statusText}</span>`;
+        document.getElementById('modal-detail-status').innerHTML = `Status: <span class="${order.status === '未結帳' ? 'text-red-600' : ''}">${statusText}</span>`;
 
-        // 渲染商品細項
-        const items = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
+        // 渲染商品細項（允許品名自動換行，避免撐寬手機彈窗）
+        const parsedItems = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []);
+        const items = Array.isArray(parsedItems) ? parsedItems : [];
         const itemsContainer = document.getElementById('modal-detail-items');
         itemsContainer.innerHTML = items.map(item => `
-            <div class="flex justify-between items-center text-[11px] font-bold text-black border-b border-[rgba(16,86,82,0.1)] pb-1">
-                <span class="truncate pr-2">${item.name} <span class="text-black/50 font-normal">x${item.quantity}</span></span>
-                <span class="shrink-0">NT$${(item.price * item.quantity).toLocaleString()}</span>
+            <div class="flex justify-between items-start gap-3 text-[11px] font-bold text-black border-b border-[rgba(16,86,82,0.1)] pb-1.5">
+                <span class="flex-1 min-w-0 break-words leading-relaxed">${item.name} <span class="text-black/50 font-normal">x${item.quantity}</span></span>
+                <span class="shrink-0">NT$ ${((Number(item.price) || 0) * (Number(item.quantity) || 0)).toLocaleString()}</span>
             </div>
         `).join('');
 
         // 金額總計
-        const amountStr = `NT$${Number(order.items_amount).toLocaleString()}`;
-        document.getElementById('modal-detail-subtotal').textContent = amountStr;
-        document.getElementById('modal-detail-total').textContent = amountStr;
+        const itemsAmount = Number(order.items_amount) || 0;
+        const shippingFee = Number(order.shipping_fee) || 0;
+        document.getElementById('modal-detail-subtotal').textContent = `NT$ ${itemsAmount.toLocaleString()}`;
+        const shippingEl = document.getElementById('modal-detail-shipping');
+        if (shippingEl) shippingEl.textContent = `NT$ ${shippingFee.toLocaleString()}`;
+        document.getElementById('modal-detail-total').textContent = `NT$ ${(itemsAmount + shippingFee).toLocaleString()}`;
 
-        // 隱藏/顯示取消訂單按鈕 (已取消或已出貨不可取消)
+        // 隱藏/顯示取消訂單按鈕
         const cancelBtn = document.getElementById('modal-cancel-btn');
-        if (order.status === '已取消' || order.status === '已完成') {
-            cancelBtn.classList.add('hidden');
-        } else {
-            cancelBtn.classList.remove('hidden');
+        if (cancelBtn) {
+            if (order.status === '已取消' || order.status === '已完成') {
+                cancelBtn.classList.add('hidden');
+            } else {
+                cancelBtn.classList.remove('hidden');
+            }
         }
 
         // 開啟 Modal 動畫
         const modal = document.getElementById('order-details-modal');
         const content = document.getElementById('order-details-content');
+        if (!modal || !content) return;
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         void modal.offsetWidth;
@@ -2238,30 +2204,40 @@ document.addEventListener('DOMContentLoaded', () => {
         content.classList.remove('scale-95');
         content.classList.add('scale-100');
         document.body.style.overflow = 'hidden';
+        document.documentElement.style.overflow = 'hidden';
     };
 
-    window.closeOrderDetails = function() {
+    window.closeOrderDetails = function(immediate = false) {
         const modal = document.getElementById('order-details-modal');
         const content = document.getElementById('order-details-content');
+        unlockPageScroll();
+        if (!modal || !content) return;
+
         modal.classList.add('opacity-0');
         content.classList.remove('scale-100');
         content.classList.add('scale-95');
-        setTimeout(() => {
+
+        if (immediate) {
             modal.classList.add('hidden');
             modal.classList.remove('flex');
-            document.body.style.overflow = '';
+            return;
+        }
+        window.setTimeout(() => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }, 300);
     };
 
-    // 綁定關閉按鈕
-    const closeDetailBtn = document.querySelector('[data-action="close-order-details"]');
-    if (closeDetailBtn) closeDetailBtn.addEventListener('click', closeOrderDetails);
-    
-    // 綁定背景點擊關閉
+    // 綁定所有關閉按鈕（含右上角 X 與底部 Close）
+    document.querySelectorAll('[data-action="close-order-details"]').forEach(btn => {
+        btn.addEventListener('click', () => window.closeOrderDetails());
+    });
+
+    // 綁定背景遮罩點擊關閉
     const orderModalEl = document.getElementById('order-details-modal');
     if (orderModalEl) {
-        orderModalEl.addEventListener('click', (e) => {
-            if (e.target === orderModalEl) closeOrderDetails();
+        orderModalEl.addEventListener('click', event => {
+            if (event.target === orderModalEl) window.closeOrderDetails();
         });
     }
 
@@ -2282,7 +2258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (error) throw error;
                 alert('訂單已成功取消。');
                 
-                closeOrderDetails();
+                window.closeOrderDetails();
                 // 刷新會員中心資料
                 if (currentUser) {
                     await fetchAndRenderMemberData(currentUser.id, currentUser.email);
