@@ -14,13 +14,35 @@
     let currentModalSelections = {}; 
     let currentModalQty = 1;
 
-    // 首頁商品列表所需的過濾與渲染狀態
+    // 商品多維度篩選狀態
     let state = {
-        category: '',      // 當前選擇的分類
-        searchQuery: '',   // 搜尋關鍵字
-        sortOrder: 'default' // 排序方式
+        petType: 'ALL',      // 'ALL' | 'DOG' | 'CAT' | 'BOTH'
+        petSize: 'ALL',      // 'ALL' | 'S' | 'M' | 'L' | 'XL'
+        subCode: 'ALL',      // 'ALL' | 'OUT' | 'HOME' | 'FEED' | 'CARE' | 'TOY' | 'HEALTH'
+        searchQuery: '',
+        sortOrder: 'default'
     };
-    let availableCategories = []; // 存放所有可用的分類
+
+    // 固定 6 大用途分類對照表
+    const SUB_CODE_CATEGORIES = [
+        { code: 'ALL', label: '全部用途', en: 'All Uses' },
+        { code: 'OUT', label: '外出機能', en: 'Outdoor' },
+        { code: 'HOME', label: '居家睡眠', en: 'Home & Bed' },
+        { code: 'FEED', label: '飲食餐具', en: 'Dining' },
+        { code: 'CARE', label: '清潔護理', en: 'Grooming & Care' },
+        { code: 'TOY', label: '益智玩具', en: 'Toys' },
+        { code: 'HEALTH', label: '營養保健', en: 'Wellness' }
+    ];
+
+    const PET_SIZE_LABELS = {
+        ALL: '全體型',
+        S: '小型犬 (<10kg)',
+        M: '中型犬 (10–25kg)',
+        L: '大型犬 (25–35kg)',
+        XL: '特大型犬 (>35kg)'
+    };
+
+    let selectedModalFaction = null; // 當前 Modal 選定的消費累積派系 ('DOG' | 'CAT' | null)
     let currentRenderedItems = []; // 當前畫面上渲染的商品陣列
     let currentPaymentOrder = null; // 紀錄當前正在付款的訂單資訊
     let currentOrdersData = []; // 存放會員當前所有歷史訂單資料
@@ -34,42 +56,57 @@
     // 2. 購物車核心邏輯 (Cart Management)
     // ==========================================
 
-    // 將商品加入購物車 (處理同一產品、多種規格)
-    function addToCart(productItem) {
-        // 檢查是否已存在相同 SKU 的商品
-        const existingItemIndex = cartState.findIndex(item => item.sku === productItem.sku);
+    function getCartItemKey(item) {
+        return `${item.sku}__${item.target_faction || 'DOG'}`;
+    }
 
-        if (existingItemIndex > -1) {
-            // 已存在則增加數量
-            cartState[existingItemIndex].quantity += productItem.quantity;
+    function addToCart(productItem) {
+        const targetFaction = productItem.target_faction || (productItem.pet_type === 'CAT' ? 'CAT' : 'DOG');
+        const normalizedItem = { ...productItem, target_faction: targetFaction };
+        const incomingKey = getCartItemKey(normalizedItem);
+
+        const existingIndex = cartState.findIndex(item => getCartItemKey(item) === incomingKey);
+        if (existingIndex > -1) {
+            cartState[existingIndex].quantity += normalizedItem.quantity;
         } else {
-            // 不存在則新增為新項目
-            cartState.push(productItem);
+            cartState.push(normalizedItem);
         }
-        
+
         updateCartUI();
-        
-        // 顯示加入成功提示 (可替換為更高級的 Toast UI)
-        alert(`已將 ${productItem.name} (${productItem.variant}) 加入購物車`);
     }
 
     // 更改購物車內商品數量
-    window.changeCartQuantity = function(sku, delta) {
-        const itemIndex = cartState.findIndex(item => item.sku === sku);
-        if (itemIndex > -1) {
-            cartState[itemIndex].quantity += delta;
-            
-            // 數量低於 1 則移除該商品
-            if (cartState[itemIndex].quantity <= 0) {
-                cartState.splice(itemIndex, 1);
-            }
-            updateCartUI();
+    window.changeCartQuantity = function(cartKey, delta) {
+        const itemIndex = cartState.findIndex(item => getCartItemKey(item) === cartKey);
+        if (itemIndex === -1) return;
+        cartState[itemIndex].quantity += delta;
+        if (cartState[itemIndex].quantity <= 0) {
+            cartState.splice(itemIndex, 1);
         }
+        updateCartUI();
     };
 
     // 移除購物車商品
-    window.removeCartItem = function(sku) {
-        cartState = cartState.filter(item => item.sku !== sku);
+    window.removeCartItem = function(cartKey) {
+        cartState = cartState.filter(item => getCartItemKey(item) !== cartKey);
+        updateCartUI();
+    };
+
+    // 通用型商品在購物車內直接切換累積派系
+    window.toggleCartItemFaction = function(cartKey) {
+        const idx = cartState.findIndex(item => getCartItemKey(item) === cartKey);
+        if (idx === -1 || cartState[idx].pet_type !== 'BOTH') return;
+
+        const nextFaction = cartState[idx].target_faction === 'DOG' ? 'CAT' : 'DOG';
+        const nextKey = `${cartState[idx].sku}__${nextFaction}`;
+        const duplicateIdx = cartState.findIndex((item, index) => index !== idx && getCartItemKey(item) === nextKey);
+
+        if (duplicateIdx > -1) {
+            cartState[duplicateIdx].quantity += cartState[idx].quantity;
+            cartState.splice(idx, 1);
+        } else {
+            cartState[idx].target_faction = nextFaction;
+        }
         updateCartUI();
     };
 
@@ -101,10 +138,17 @@
             return;
         }
 
-        container.innerHTML = cartState.map(item => `
+        container.innerHTML = cartState.map(item => {
+            const key = getCartItemKey(item);
+            const factionLabel = item.target_faction === 'CAT' ? '貓派尊榮' : '狗派尊榮';
+            const factionBadgeHtml = item.pet_type === 'BOTH'
+                ? `<button type="button" onclick="window.toggleCartItemFaction('${key}')" class="mt-1 inline-flex items-center gap-1 text-[11px] bg-zera-cream text-zera-tan hover:bg-zera-tan hover:text-white px-2.5 py-0.5 rounded-full transition-colors">累積至：${factionLabel} ⇄</button>`
+                : `<span class="mt-1 inline-block text-[11px] text-zera-black/50">累積至：${factionLabel}</span>`;
+
+            return `
             <div class="flex flex-col md:grid md:grid-cols-12 gap-4 items-start md:items-center py-4 border-b border-zera-tan/10 relative">
                 <!-- 刪除按鈕 (手機版顯示於右上, 電腦版於左側) -->
-                <button onclick="removeCartItem('${item.sku}')" class="absolute top-4 right-0 md:relative md:top-auto md:right-auto md:col-span-1 text-zera-black/40 hover:text-red-800 transition-colors">
+                <button onclick="removeCartItem('${key}')" class="absolute top-4 right-0 md:relative md:top-auto md:right-auto md:col-span-1 text-zera-black/40 hover:text-red-800 transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
 
@@ -116,6 +160,7 @@
                     <div class="flex flex-col justify-center pr-6">
                         <h4 class="text-sm font-bold text-zera-black line-clamp-1">${item.name}</h4>
                         <p class="text-xs text-zera-black/60 mt-1">規格: ${item.variant}</p>
+                        ${factionBadgeHtml}
                         <p class="text-[10px] font-serif text-zera-black/40 mt-1 tracking-widest">SKU: ${item.sku}</p>
                     </div>
                 </div>
@@ -128,9 +173,9 @@
                 <!-- 數量控制 -->
                 <div class="col-span-2 flex items-center justify-start md:justify-center w-full mt-2 md:mt-0">
                     <div class="flex items-center border border-zera-tan/30 rounded-full px-2 py-1">
-                        <button onclick="changeCartQuantity('${item.sku}', -1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">-</button>
+                        <button onclick="changeCartQuantity('${key}', -1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">-</button>
                         <span class="w-8 text-center text-xs font-serif">${item.quantity}</span>
-                        <button onclick="changeCartQuantity('${item.sku}', 1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">+</button>
+                        <button onclick="changeCartQuantity('${key}', 1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">+</button>
                     </div>
                 </div>
 
@@ -139,7 +184,7 @@
                     NT$ ${(item.price * item.quantity).toLocaleString()}
                 </div>
             </div>
-        `).join('');
+        `}).join('');
     }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -247,6 +292,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 防呆機制：如果是初次載入，不強制重繪產品列表 (交給 Google Sheets API 自己接手)
         if (!isInitialLoad && typeof renderProducts === 'function') {
+            renderCategoryButtons();
             renderProducts();
         }
     };
@@ -653,6 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 let dogSpent = 0;
                 let catSpent = 0;
+                const EXCLUDED_PROGRESS_STATUSES = ['未結帳', '已取消'];
 
                 const ordersContainer = document.getElementById('member-orders-container');
                 if (ordersContainer) {
@@ -661,15 +708,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else {
                         let html = '';
                         ordersData.forEach(order => {
-                            // 計算進度條額度
-                            const items = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
-                            items.forEach(item => {
-                                const prefix = (item.product_id || item.sku || '').charAt(0).toUpperCase();
-                                const lineTotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
-                                if (prefix === 'D') dogSpent += lineTotal;
-                                else if (prefix === 'C') catSpent += lineTotal;
-                                else if (prefix === 'E') { dogSpent += (lineTotal / 2); catSpent += (lineTotal / 2); }
-                            });
+                            const items = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []);
+                            const orderStatus = String(order.status || '').trim();
+                            const isCountableForProgress = !EXCLUDED_PROGRESS_STATUSES.includes(orderStatus);
+
+                            if (isCountableForProgress) {
+                                items.forEach(item => {
+                                    const lineTotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
+                                    if (item.target_faction === 'DOG') {
+                                        dogSpent += lineTotal;
+                                    } else if (item.target_faction === 'CAT') {
+                                        catSpent += lineTotal;
+                                    } else {
+                                        // 相容升級前的歷史訂單（無 target_faction 欄位時退回舊規則）
+                                        const prefix = (item.product_id || item.sku || '').charAt(0).toUpperCase();
+                                        if (prefix === 'D') dogSpent += lineTotal;
+                                        else if (prefix === 'C') catSpent += lineTotal;
+                                        else if (prefix === 'E') {
+                                            dogSpent += (lineTotal / 2);
+                                            catSpent += (lineTotal / 2);
+                                        }
+                                    }
+                                });
+                            }
 
                             // 渲染歷史訂單列表
                             const itemNames = items.map(i => i.name).join('、');
@@ -994,26 +1055,154 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // 3. 商品資料獲取 (模擬 Google Sheets API)
     // ==========================================
-    const productGrid = document.getElementById('product-grid');
-    const searchInput = document.getElementById('searchInput');
-    const sortSelect = document.getElementById('sortSelect');
+    // 渲染第三層用途分類按鈕
+    function renderCategoryButtons() {
+        const container = document.getElementById('category-buttons-container');
+        if (!container) return;
 
+        container.innerHTML = SUB_CODE_CATEGORIES.map(cat => {
+            const isActive = state.subCode === cat.code;
+            const label = currentLang === 'en-US' ? cat.en : cat.label;
+            return `
+                <button type="button" data-sub-code="${cat.code}"
+                    class="sub-code-btn shrink-0 px-4 py-1.5 rounded-full text-xs tracking-widest transition-all ${
+                        isActive
+                            ? 'bg-zera-tan text-zera-cream font-bold shadow-sm'
+                            : 'bg-white border border-zera-tan/25 text-zera-black/70 hover:border-zera-tan'
+                    }">
+                    ${label}
+                </button>
+            `;
+        }).join('');
+
+        container.querySelectorAll('.sub-code-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.subCode = btn.dataset.subCode;
+                renderCategoryButtons();
+                renderProducts();
+            });
+        });
+    }
+
+    // 綁定第一層物種、第二層體型、搜尋框、排序與清除篩選
+    let filterControlsBound = false;
+    function bindFilterControls() {
+        if (filterControlsBound) return;
+        filterControlsBound = true;
+
+        document.querySelectorAll('.pet-type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.petType = btn.dataset.petType;
+
+                document.querySelectorAll('.pet-type-btn').forEach(button => {
+                    const active = button.dataset.petType === state.petType;
+                    button.className = `pet-type-btn px-5 py-2 rounded-full text-xs sm:text-sm tracking-widest transition-all ${
+                        active
+                            ? 'font-bold bg-zera-tan text-zera-cream shadow-sm'
+                            : 'border border-zera-tan/30 text-zera-black/70 hover:border-zera-tan'
+                    }`;
+                });
+
+                const sizeWrap = document.getElementById('dog-size-filter-wrap');
+                if (sizeWrap) {
+                    if (state.petType === 'CAT') {
+                        sizeWrap.classList.add('hidden');
+                        state.petSize = 'ALL';
+                        syncSizeButtonsUI();
+                    } else {
+                        sizeWrap.classList.remove('hidden');
+                    }
+                }
+
+                renderProducts();
+            });
+        });
+
+        function syncSizeButtonsUI() {
+            document.querySelectorAll('.pet-size-btn').forEach(button => {
+                const active = button.dataset.petSize === state.petSize;
+                button.className = `pet-size-btn px-3.5 py-1 rounded-full text-xs transition-colors ${
+                    active
+                        ? 'bg-zera-charcoal text-zera-cream font-bold'
+                        : 'bg-white border border-zera-tan/25 text-zera-black/70 hover:border-zera-tan'
+                }`;
+            });
+        }
+
+        document.querySelectorAll('.pet-size-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.petSize = btn.dataset.petSize;
+                syncSizeButtonsUI();
+                renderProducts();
+            });
+        });
+
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', event => {
+                state.searchQuery = event.target.value.toLowerCase().trim();
+                renderProducts();
+            });
+        }
+
+        const sortSelect = document.getElementById('sortSelect');
+        if (sortSelect) {
+            sortSelect.addEventListener('change', event => {
+                state.sortOrder = event.target.value;
+                renderProducts();
+            });
+        }
+
+        document.getElementById('reset-filters-btn')?.addEventListener('click', () => {
+            state = { petType: 'ALL', petSize: 'ALL', subCode: 'ALL', searchQuery: '', sortOrder: 'default' };
+            if (searchInput) searchInput.value = '';
+            if (sortSelect) sortSelect.value = 'default';
+
+            document.querySelectorAll('.pet-type-btn').forEach(button => {
+                const active = button.dataset.petType === 'ALL';
+                button.className = `pet-type-btn px-5 py-2 rounded-full text-xs sm:text-sm tracking-widest transition-all ${
+                    active ? 'font-bold bg-zera-tan text-zera-cream shadow-sm' : 'border border-zera-tan/30 text-zera-black/70 hover:border-zera-tan'
+                }`;
+            });
+            document.getElementById('dog-size-filter-wrap')?.classList.remove('hidden');
+            syncSizeButtonsUI();
+            renderCategoryButtons();
+            renderProducts();
+        });
+    }
+
+    // 多維交集過濾與渲染商品卡片
     function renderProducts() {
         const grid = document.getElementById('product-grid');
         if (!grid) return;
 
-        // 1. 類別過濾
-        let items = allProducts.filter(product => product.sub_code === state.category);
+        let items = [...allProducts];
 
-        // 2. 搜尋過濾
+        if (state.petType === 'DOG') {
+            items = items.filter(product => product.pet_type === 'DOG' || product.pet_type === 'BOTH');
+        } else if (state.petType === 'CAT') {
+            items = items.filter(product => product.pet_type === 'CAT' || product.pet_type === 'BOTH');
+        } else if (state.petType === 'BOTH') {
+            items = items.filter(product => product.pet_type === 'BOTH');
+        }
+
+        if (state.petType !== 'CAT' && state.petSize !== 'ALL') {
+            items = items.filter(product => product.pet_sizes.includes('ALL') || product.pet_sizes.includes(state.petSize));
+        }
+
+        if (state.subCode !== 'ALL') {
+            items = items.filter(product => product.sub_code === state.subCode);
+        }
+
         if (state.searchQuery) {
-            items = items.filter(p =>
-                p.name.toLowerCase().includes(state.searchQuery) ||
-                (p.desc && p.desc.toLowerCase().includes(state.searchQuery))
+            items = items.filter(product =>
+                product.name.toLowerCase().includes(state.searchQuery) ||
+                product.desc.toLowerCase().includes(state.searchQuery) ||
+                product.id.toLowerCase().includes(state.searchQuery) ||
+                product.tags.some(tag => tag.toLowerCase().includes(state.searchQuery))
             );
         }
 
-        // 3. 價格排序
         if (state.sortOrder === 'price-desc') {
             items.sort((a, b) => b.price - a.price);
         } else if (state.sortOrder === 'price-asc') {
@@ -1022,72 +1211,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
         currentRenderedItems = items;
 
+        const countEl = document.getElementById('product-result-count');
+        if (countEl) countEl.textContent = `共 ${items.length} 件商品`;
+
+        const isFiltered = state.petType !== 'ALL' || state.petSize !== 'ALL' || state.subCode !== 'ALL' || state.searchQuery !== '';
+        document.getElementById('reset-filters-btn')?.classList.toggle('hidden', !isFiltered);
+
         if (items.length === 0) {
-            grid.innerHTML = `<div class="col-span-1 sm:col-span-2 md:col-span-4 text-center py-12 text-zera-black/50 text-sm">${i18nDictionary[currentLang]['no_products_found']}</div>`;
+            const emptyMsg = i18nDictionary[currentLang]?.no_products_found
+                || '沒有找到符合當前篩選條件的商品，請嘗試放寬條件或清除篩選。';
+            grid.innerHTML = `<div class="col-span-2 md:col-span-4 lg:col-span-5 text-center py-12 text-zera-black/50 text-sm">${emptyMsg}</div>`;
             return;
         }
 
-        grid.innerHTML = items.map((p, itemIndex) => {
-            const imageSlides = p.images.map((imgUrl, imgIndex) => `
-                <img src="${imgUrl}" alt="${p.name}" loading="lazy" onclick="openLightbox(${itemIndex}, ${imgIndex})" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
+        const buyText = i18nDictionary[currentLang]?.btn_buy_now || '立即購買';
+        const petBadgeMap = {
+            DOG: { text: '犬用', cls: 'bg-amber-900/80 text-white' },
+            CAT: { text: '貓用', cls: 'bg-stone-700/85 text-white' },
+            BOTH: { text: '犬貓通用', cls: 'bg-zera-tan/90 text-zera-cream' }
+        };
+
+        grid.innerHTML = items.map((product, itemIndex) => {
+            const badge = petBadgeMap[product.pet_type] || petBadgeMap.BOTH;
+            const sizeBadges = product.pet_type !== 'CAT' && !product.pet_sizes.includes('ALL')
+                ? product.pet_sizes.map(size => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zera-cream text-zera-black/70">${PET_SIZE_LABELS[size] || size}</span>`).join('')
+                : '';
+            const tagBadges = product.tags.slice(0, 2).map(tag => `<span class="text-[10px] text-zera-tan">#${tag}</span>`).join(' ');
+
+            const imageSlides = product.images.map((imgUrl, imgIndex) => `
+                <img src="${imgUrl}" alt="${product.name}" loading="lazy" onclick="openLightbox(${itemIndex}, ${imgIndex})" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
             `).join('');
 
             return `
-            <div class="bg-white p-5 rounded-3xl border border-zera-tan/10 shadow-sm text-zera-black hover:shadow-md transition-shadow flex flex-col items-center">
-                
-                <div class="h-48 sm:h-56 w-full rounded-2xl mb-5 overflow-hidden relative group">
+            <div class="bg-white p-4 sm:p-5 rounded-3xl border border-zera-tan/10 shadow-sm text-zera-black hover:shadow-md transition-shadow flex flex-col items-center">
+                <div class="h-44 sm:h-56 w-full rounded-2xl mb-4 overflow-hidden relative group">
+                    <span class="absolute top-2.5 left-2.5 z-10 text-[10px] px-2.5 py-0.5 rounded-full tracking-wider ${badge.cls}">${badge.text}</span>
                     <div class="flex overflow-x-auto snap-x snap-mandatory h-full w-full hide-scrollbar">
                         ${imageSlides}
                     </div>
                     <div class="absolute bottom-2 left-0 w-full flex justify-center gap-1.5 pointer-events-none opacity-60">
-                        ${p.images.map(() => `<div class="w-1.5 h-1.5 rounded-full bg-zera-cream shadow-sm border border-zera-black/10"></div>`).join('')}
+                        ${product.images.map(() => `<div class="w-1.5 h-1.5 rounded-full bg-zera-cream shadow-sm border border-zera-black/10"></div>`).join('')}
                     </div>
                 </div>
 
                 <div class="w-full text-left">
-                    <h3 class="text-sm font-bold mb-1 line-clamp-1">${p.name}</h3>
-                    <p class="text-zera-black/60 text-[11px] mb-5 line-clamp-2 leading-relaxed">${p.desc}</p>
+                    <div class="flex items-center gap-1 mb-1 flex-wrap">${sizeBadges} ${tagBadges}</div>
+                    <h3 class="text-sm font-bold mb-1 line-clamp-1">${product.name}</h3>
+                    <p class="text-zera-black/60 text-[11px] mb-4 line-clamp-2 leading-relaxed">${product.desc}</p>
                 </div>
-                
-                <div class="mt-auto w-full flex items-center justify-between border-t border-zera-cream pt-4">
-                    <div class="text-zera-tan font-semibold text-sm tracking-wide">NT$ ${p.displayPrice}</div>
-                    <button onclick="openProductModal('${p.id}')" class="bg-[#C6A87C] hover:bg-[#B59567] text-white text-[11px] px-4 py-1.5 rounded-full transition-colors font-medium tracking-wider shadow-sm focus:outline-none">${i18nDictionary[currentLang]['btn_buy_now']}</button>
+
+                <div class="mt-auto w-full flex items-center justify-between border-t border-zera-cream pt-3.5">
+                    <div class="text-zera-tan font-semibold text-sm tracking-wide">NT$ ${product.displayPrice}</div>
+                    <button onclick="openProductModal('${product.id}')" class="bg-[#C6A87C] hover:bg-[#B59567] text-white text-[11px] px-3.5 py-1.5 rounded-full transition-colors font-medium tracking-wider shadow-sm focus:outline-none">${buyText}</button>
                 </div>
-            </div>
-        `}).join('');
-    }
-
-    // ==========================================
-    // 分類選單邏輯
-    // ==========================================
-    window.handleCategoryClick = function(category) {
-        state.category = category;
-        state.searchQuery = '';
-        state.sortOrder = 'default';
-        
-        const searchInput = document.getElementById('searchInput');
-        const sortSelect = document.getElementById('sortSelect');
-        if (searchInput) searchInput.value = '';
-        if (sortSelect) sortSelect.value = 'default';
-        
-        renderCategoryButtons();
-        renderProducts();
-    };
-
-    function renderCategoryButtons() {
-        const container = document.getElementById('category-buttons-container');
-        if (!container) return;
-        
-        container.innerHTML = availableCategories.map(cat => {
-            const isActive = state.category === cat;
-            const activeStyle = "bg-zera-tan text-zera-cream border-zera-tan shadow-md";
-            const inactiveStyle = "bg-white text-zera-black border-zera-tan/30 hover:bg-zera-cream hover:border-zera-tan/60";
-            
-            return `
-                <button onclick="handleCategoryClick('${cat}')" class="px-5 py-2 text-xs sm:text-sm font-medium rounded-full border transition-all duration-300 ${isActive ? activeStyle : inactiveStyle}">
-                    ${cat}
-                </button>
-            `;
+            </div>`;
         }).join('');
     }
 
@@ -1100,80 +1277,88 @@ document.addEventListener('DOMContentLoaded', () => {
             const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzVSFUDfgg2bLukXF-rSHlnhg_jX3UkmejTnoFM3WsV_ETot6wuEFsWcpy9oFX9ggI3RQ/exec';
             
             const response = await fetch(GOOGLE_SHEET_API_URL);
-            const rawData = await response.json();
-            
-            // 將 Google Sheets 的扁平資料結構，轉換為前端所需的結構 (包含拆分 variants)
-            allProducts = rawData.map(row => {
-                
-                // 將逗號分隔的 SKU_ID 與 size_color 拆解為陣列
-                const skuOptions = row.SKU_ID ? String(row.SKU_ID).split(',') : [];
-                const colorOptions = row.size_color ? String(row.size_color).split(',') : [];
-                
-                // 重組 variants 物件，供 Modal 規格選擇器使用
-                const variants = {};
-                if (colorOptions.length > 0) {
-                    variants['規格'] = colorOptions; // 您可依需求將此標籤改為「顏色」或「尺寸」
-                }
+            if (!response.ok) throw new Error(`商品資料載入失敗：HTTP ${response.status}`);
+            const rawRows = await response.json();
+            if (!Array.isArray(rawRows)) throw new Error('商品資料格式錯誤：預期取得資料列陣列。');
 
-                // 處理價格 (若表格中有包含逗號，需先移除逗號再轉數字)
-                const priceOptions = String(row.price).split(',').map(p => parseInt(p.replace(/[^0-9]/g, ''), 10) || 0);
-                
-                // 計算列表顯示用的價格字串 (單一價格或區間)
-                let displayPriceStr = '';
-                if (priceOptions.length > 1) {
-                    const minPrice = Math.min(...priceOptions);
-                    const maxPrice = Math.max(...priceOptions);
-                    displayPriceStr = minPrice === maxPrice ? minPrice.toLocaleString() : `${minPrice.toLocaleString()} ~ ${maxPrice.toLocaleString()}`;
-                } else {
-                    displayPriceStr = priceOptions[0].toLocaleString();
-                }
+            // 正規化解析新版 11 欄資料：
+            // 0:product_ID, 1:pet_type, 2:sku_id, 3:sub_code, 4:spec, 5:pet_size, 6:name, 7:desc, 8:price, 9:images, 10:tags
+            allProducts = rawRows.map(row => {
+                const isArr = Array.isArray(row);
+                const getVal = (idx, ...keys) => {
+                    if (isArr) return row[idx];
+                    for (const key of keys) {
+                        if (row[key] !== undefined && row[key] !== null) return row[key];
+                    }
+                    return '';
+                };
+
+                const productId = String(getVal(0, 'product_ID', 'product_id') ?? '').trim();
+                const rawPetType = String(getVal(1, 'pet_type') ?? '').trim().toUpperCase();
+                const inferredType = productId.startsWith('D') ? 'DOG' : (productId.startsWith('C') ? 'CAT' : 'BOTH');
+                const petType = ['DOG', 'CAT', 'BOTH'].includes(rawPetType) ? rawPetType : inferredType;
+
+                const skuRaw = String(getVal(2, 'sku_id', 'SKU_ID') ?? '').trim();
+                const subCode = String(getVal(3, 'sub_code') ?? '').trim().toUpperCase() || 'OUT';
+                const specRaw = String(getVal(4, 'spec', 'size_color') ?? '').trim();
+                const petSizeRaw = String(getVal(5, 'pet_size') ?? '').trim().toUpperCase();
+                const name = String(getVal(6, 'name') ?? '').trim();
+                const desc = String(getVal(7, 'desc') ?? '').trim();
+                const priceRaw = String(getVal(8, 'price') ?? '').trim();
+                const imagesRaw = String(getVal(9, 'images') ?? '').trim();
+                const tagsRaw = String(getVal(10, 'tags') ?? '').trim();
+
+                const skus = skuRaw ? skuRaw.split(',').map(sku => sku.trim()).filter(Boolean) : [productId];
+                const specs = specRaw ? specRaw.split(',').map(spec => spec.trim()).filter(Boolean) : ['標準款'];
+                const prices = priceRaw
+                    ? priceRaw.split(',').map(price => Number(price.replace(/[^\d.]/g, '')) || 0)
+                    : [0];
+                const images = imagesRaw
+                    ? imagesRaw.split(',').map(url => url.trim()).filter(Boolean)
+                    : ['https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/77f7cf62609ed76a6a33339c107ab693.webp'];
+                const petSizes = petSizeRaw
+                    ? petSizeRaw.split(',').map(size => size.trim()).filter(Boolean)
+                    : ['ALL'];
+                const tags = tagsRaw
+                    ? tagsRaw.split(',').map(tag => tag.trim()).filter(Boolean)
+                    : [];
+
+                const validPrices = prices.filter(price => price > 0);
+                const minPrice = validPrices.length ? Math.min(...validPrices) : (prices[0] || 0);
+                const maxPrice = validPrices.length ? Math.max(...validPrices) : minPrice;
+                const displayPrice = minPrice === maxPrice
+                    ? minPrice.toLocaleString()
+                    : `${minPrice.toLocaleString()} ~ ${maxPrice.toLocaleString()}`;
 
                 return {
-                    id: row.product_ID,
-                    category_code: 'PET',
-                    sub_code: row.sub_code,
-                    name: row.name,
-                    desc: row.desc,
-                    prices: priceOptions,       // 儲存價格陣列
-                    displayPrice: displayPriceStr, // 儲存顯示字串
-                    price: priceOptions[0],     // 預設價格
-                    images: [row.images],
-                    raw_skus: skuOptions,
-                    variants: variants
+                    id: productId,
+                    pet_type: petType,
+                    skus,
+                    sub_code: subCode,
+                    specs,
+                    pet_sizes: petSizes,
+                    name,
+                    desc,
+                    prices,
+                    price: minPrice,
+                    displayPrice,
+                    images,
+                    tags
                 };
-            });
-            
-            // 萃取所有不重複的子類別作為分類按鈕，並過濾掉空值
-            availableCategories = [...new Set(allProducts.map(product => product.sub_code).filter(Boolean))];
-
-            // 預設選中第一個分類 (例如 OUT)
-            if (availableCategories.length > 0 && !state.category) {
-                state.category = availableCategories[0];
-            }
+            }).filter(product => product.id && product.name);
 
             renderCategoryButtons();
+            bindFilterControls();
             renderProducts();
 
         } catch (error) {
             console.error('商品資料載入失敗:', error);
             // 失敗時的防呆顯示
-            document.getElementById('product-grid').innerHTML = `<div class="col-span-full text-center py-12 text-red-800 text-sm">無法載入商品資料，請稍後再試。</div>`;
+            const grid = document.getElementById('product-grid');
+            if (grid) grid.innerHTML = `<div class="col-span-full text-center py-12 text-red-800 text-sm">無法載入商品資料，請稍後再試。</div>`;
         } finally {
             hideLoader(); // 初始化資料抓取完畢，隱藏 Loader
         }
-    }
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            state.searchQuery = e.target.value.toLowerCase().trim();
-            renderProducts();
-        });
-    }
-
-    if (sortSelect) {
-        sortSelect.addEventListener('change', (e) => {
-            state.sortOrder = e.target.value;
-            renderProducts();
-        });
     }
     fetchProductsData();
 
@@ -1186,6 +1371,64 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalVariantsContainer = document.getElementById('modal-variants-container');
     const modalQtyValue = document.getElementById('modal-qty-value');
     const modalAddToCartButton = document.getElementById('modal-add-to-cart-btn');
+
+    function renderModalFactionSelector(product) {
+        const container = document.getElementById('modal-faction-container');
+        if (!container) return;
+
+        if (product.pet_type === 'DOG') {
+            selectedModalFaction = 'DOG';
+            container.innerHTML = `
+                <div class="flex items-center justify-between text-xs bg-zera-cream/40 px-4 py-2.5 rounded-xl">
+                    <span class="text-zera-black/60 tracking-wider">會員消費累積歸屬</span>
+                    <span class="font-bold text-zera-tan tracking-widest">自動累積至：狗派尊榮</span>
+                </div>`;
+            return;
+        }
+
+        if (product.pet_type === 'CAT') {
+            selectedModalFaction = 'CAT';
+            container.innerHTML = `
+                <div class="flex items-center justify-between text-xs bg-zera-cream/40 px-4 py-2.5 rounded-xl">
+                    <span class="text-zera-black/60 tracking-wider">會員消費累積歸屬</span>
+                    <span class="font-bold text-zera-tan tracking-widest">自動累積至：貓派尊榮</span>
+                </div>`;
+            return;
+        }
+
+        const preference = currentMemberProfile?.pet_preference || '';
+        selectedModalFaction = preference === '狗派' ? 'DOG' : (preference === '貓派' ? 'CAT' : null);
+
+        const renderToggle = () => {
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold tracking-widest text-zera-black/70">選擇此筆消費累積派系 *</span>
+                        <span class="text-[11px] text-zera-tan">犬貓通用商品</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" data-faction="DOG" class="modal-faction-btn py-2.5 rounded-xl text-xs tracking-widest font-bold border transition-all ${
+                            selectedModalFaction === 'DOG'
+                                ? 'bg-zera-tan text-zera-cream border-zera-tan shadow-sm'
+                                : 'bg-white text-zera-black/70 border-zera-tan/30 hover:border-zera-tan'
+                        }">累積至狗派</button>
+                        <button type="button" data-faction="CAT" class="modal-faction-btn py-2.5 rounded-xl text-xs tracking-widest font-bold border transition-all ${
+                            selectedModalFaction === 'CAT'
+                                ? 'bg-zera-tan text-zera-cream border-zera-tan shadow-sm'
+                                : 'bg-white text-zera-black/70 border-zera-tan/30 hover:border-zera-tan'
+                        }">累積至貓派</button>
+                    </div>
+                </div>`;
+
+            container.querySelectorAll('.modal-faction-btn').forEach(button => {
+                button.addEventListener('click', () => {
+                    selectedModalFaction = button.dataset.faction;
+                    renderToggle();
+                });
+            });
+        };
+        renderToggle();
+    }
 
     window.openProductModal = function(productId) {
         // 攔截：未登入時跳出提示 Modal，終止後續開啟商品規格的動作
@@ -1208,13 +1451,10 @@ document.addEventListener('DOMContentLoaded', () => {
         currentModalQty = 1;
         if (modalQtyValue) modalQtyValue.textContent = currentModalQty;
 
-        if (currentModalProduct.variants) {
-            Object.entries(currentModalProduct.variants).forEach(([variantName, options]) => {
-                if (options.length > 0) currentModalSelections[variantName] = options[0];
-            });
-        }
+        if (currentModalProduct.specs.length > 0) currentModalSelections['規格'] = currentModalProduct.specs[0];
 
         renderModalUI();
+        renderModalFactionSelector(currentModalProduct);
         modalEl.classList.remove('hidden');
         void modalEl.offsetWidth;
         modalEl.classList.remove('opacity-0');
@@ -1254,15 +1494,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (modalTitle) modalTitle.textContent = currentModalProduct.name;
 
         const prices = currentModalProduct.prices || [currentModalProduct.price];
+        const specs = currentModalProduct.specs || [];
         let currentPrice = prices[0] ?? currentModalProduct.price;
-        if (currentModalProduct.variants) {
-            const variantKey = Object.keys(currentModalProduct.variants)[0];
-            const selectedOption = currentModalSelections[variantKey];
-            const optionIndex = currentModalProduct.variants[variantKey].indexOf(selectedOption);
-
-            if (optionIndex > -1 && prices[optionIndex] !== undefined) {
-                currentPrice = prices[optionIndex];
-            }
+        const selectedSpecIndex = specs.indexOf(currentModalSelections['規格']);
+        if (selectedSpecIndex > -1 && prices[selectedSpecIndex] !== undefined) {
+            currentPrice = prices[selectedSpecIndex];
         }
 
         currentModalProduct.activePrice = currentPrice;
@@ -1270,36 +1506,34 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!modalVariantsContainer) return;
 
         modalVariantsContainer.replaceChildren();
-        if (!currentModalProduct.variants) return;
+        if (specs.length === 0) return;
 
-        Object.entries(currentModalProduct.variants).forEach(([variantName, options]) => {
-            const group = document.createElement('div');
-            const label = document.createElement('span');
-            label.className = 'text-xs font-bold tracking-widest text-zera-black/70 mb-3 block';
-            label.textContent = variantName;
+        const group = document.createElement('div');
+        const label = document.createElement('span');
+        label.className = 'text-xs font-bold tracking-widest text-zera-black/70 mb-3 block';
+        label.textContent = '規格';
 
-            const optionsContainer = document.createElement('div');
-            optionsContainer.className = 'flex flex-wrap gap-2';
+        const optionsContainer = document.createElement('div');
+        optionsContainer.className = 'flex flex-wrap gap-2';
 
-            options.forEach(option => {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'px-4 py-2 text-xs border rounded-md transition-colors';
-                button.textContent = option;
-                const selected = currentModalSelections[variantName] === option;
-                button.classList.add(...(selected
-                    ? ['border-zera-tan', 'bg-zera-tan', 'text-white']
-                    : ['border-zera-tan/20', 'text-zera-black/70', 'hover:border-zera-tan']));
-                button.addEventListener('click', () => {
-                    currentModalSelections[variantName] = option;
-                    renderModalUI();
-                });
-                optionsContainer.append(button);
+        specs.forEach(spec => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'px-4 py-2 text-xs border rounded-md transition-colors';
+            button.textContent = spec;
+            const selected = currentModalSelections['規格'] === spec;
+            button.classList.add(...(selected
+                ? ['border-zera-tan', 'bg-zera-tan', 'text-white']
+                : ['border-zera-tan/20', 'text-zera-black/70', 'hover:border-zera-tan']));
+            button.addEventListener('click', () => {
+                currentModalSelections['規格'] = spec;
+                renderModalUI();
             });
-
-            group.append(label, optionsContainer);
-            modalVariantsContainer.append(group);
+            optionsContainer.append(button);
         });
+
+        group.append(label, optionsContainer);
+        modalVariantsContainer.append(group);
     }
 
     const modalQtyMinus = document.getElementById('modal-qty-minus');
@@ -1322,25 +1556,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (modalAddToCartButton) {
         modalAddToCartButton.addEventListener('click', () => {
             if (!currentModalProduct) return;
+            if (!selectedModalFaction) {
+                alert('此為犬貓通用商品，請先選擇欲累積的會員派系（狗派或貓派）。');
+                return;
+            }
 
             const button = modalAddToCartButton;
             button.disabled = true;
             button.textContent = '處理中...';
 
             const variantValues = Object.values(currentModalSelections);
-            const variantSuffix = variantValues.join('-').replace(/\s+/g, '');
-            
-            // ★ 將 SKU 的第一段改為真實的 product_id (例如 D001, C001)
-            const skuParts = [currentModalProduct.id, currentModalProduct.sub_code, variantSuffix].filter(Boolean);
-            
+            const selectedSpecIndex = (currentModalProduct.specs || []).indexOf(currentModalSelections['規格']);
+            const selectedSku = currentModalProduct.skus[selectedSpecIndex] || currentModalProduct.skus[0] || currentModalProduct.id;
+
             const cartItem = {
-                sku: skuParts.join('-'),
-                product_id: currentModalProduct.id, // ★ 獨立紀錄 product_id，供結帳寫入與 D/C/E 計算使用
+                sku: selectedSku,
+                product_id: currentModalProduct.id,
                 name: currentModalProduct.name,
                 variant: variantValues.join(' / ') || '無規格',
                 price: currentModalProduct.activePrice,
                 quantity: currentModalQty,
-                img: currentModalProduct.images[0] || ''
+                img: currentModalProduct.images[0] || '',
+                pet_type: currentModalProduct.pet_type,
+                target_faction: selectedModalFaction
             };
 
             addToCart(cartItem);
