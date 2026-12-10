@@ -119,18 +119,23 @@
     // 重新渲染購物車畫面與計算總額
     function updateCartUI() {
         const container = document.getElementById('cart-items-container');
-        const cartCountBadge = document.getElementById('cart-count');
+        const cartCountBadges = [
+            document.getElementById('cart-count'),
+            document.getElementById('mobile-cart-count')
+        ].filter(Boolean);
         const subtotalEl = document.getElementById('cart-subtotal');
         const totalEl = document.getElementById('cart-total');
 
         // 1. 更新導覽列購物車數量標籤
         const totalItems = cartState.reduce((sum, item) => sum + item.quantity, 0);
-        if (totalItems > 0) {
-            cartCountBadge.textContent = totalItems;
-            cartCountBadge.classList.remove('hidden');
-        } else {
-            cartCountBadge.classList.add('hidden');
-        }
+        cartCountBadges.forEach(cartCountBadge => {
+            if (totalItems > 0) {
+                cartCountBadge.textContent = totalItems;
+                cartCountBadge.classList.remove('hidden');
+            } else {
+                cartCountBadge.classList.add('hidden');
+            }
+        });
 
         // 2. 計算商品總額 (PRD: items_amount 必須為整數)
         const itemsAmount = parseInt(cartState.reduce((sum, item) => sum + (item.price * item.quantity), 0));
