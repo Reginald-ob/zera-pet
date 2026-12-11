@@ -52,10 +52,57 @@
     window.showLoader = () => document.getElementById('global-loader')?.classList.remove('hidden');
     window.hideLoader = () => document.getElementById('global-loader')?.classList.add('hidden');
 
-    // 強制恢復頁面上下滾動（防止手機版彈窗關閉或切換頁面後畫面鎖死）
-    function unlockPageScroll() {
-        document.body.style.overflow = '';
-        document.documentElement.style.overflow = '';
+    const pageScrollLocks = new Set();
+    let savedPageScrollY = 0;
+    let savedPageScrollStyles = null;
+
+    function lockPageScroll(lockId) {
+        if (!lockId || pageScrollLocks.has(lockId)) return;
+
+        if (pageScrollLocks.size === 0) {
+            savedPageScrollY = window.scrollY;
+            savedPageScrollStyles = {
+                bodyPosition: document.body.style.position,
+                bodyTop: document.body.style.top,
+                bodyLeft: document.body.style.left,
+                bodyRight: document.body.style.right,
+                bodyWidth: document.body.style.width,
+                bodyOverflow: document.body.style.overflow,
+                htmlOverflow: document.documentElement.style.overflow,
+                htmlScrollBehavior: document.documentElement.style.scrollBehavior
+            };
+            document.body.style.position = 'fixed';
+            document.body.style.top = `-${savedPageScrollY}px`;
+            document.body.style.left = '0';
+            document.body.style.right = '0';
+            document.body.style.width = '100%';
+            document.body.style.overflow = 'hidden';
+            document.documentElement.style.overflow = 'hidden';
+        }
+
+        pageScrollLocks.add(lockId);
+    }
+
+    function unlockPageScroll(lockId) {
+        if (lockId) {
+            pageScrollLocks.delete(lockId);
+        } else {
+            pageScrollLocks.clear();
+        }
+        if (pageScrollLocks.size > 0 || !savedPageScrollStyles) return;
+
+        const savedStyles = savedPageScrollStyles;
+        document.body.style.position = savedStyles.bodyPosition;
+        document.body.style.top = savedStyles.bodyTop;
+        document.body.style.left = savedStyles.bodyLeft;
+        document.body.style.right = savedStyles.bodyRight;
+        document.body.style.width = savedStyles.bodyWidth;
+        document.body.style.overflow = savedStyles.bodyOverflow;
+        document.documentElement.style.overflow = savedStyles.htmlOverflow;
+        document.documentElement.style.scrollBehavior = 'auto';
+        savedPageScrollStyles = null;
+        window.scrollTo(0, savedPageScrollY);
+        document.documentElement.style.scrollBehavior = savedStyles.htmlScrollBehavior;
     }
 
     // ==========================================
@@ -308,11 +355,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const langSelect = document.getElementById('lang-switch');
-    if (langSelect) {
-        langSelect.value = currentLang;
-        langSelect.addEventListener('change', (e) => {
-            switchLanguage(e.target.value, false);
+    const languageLabels = {
+        'zh-TW': { full: '繁體中文', short: '繁中' },
+        'en-US': { full: 'English', short: 'EN' }
+    };
+    const langToggleButton = document.getElementById('lang-toggle-btn');
+    function updateLangButtonUI(lang) {
+        const labels = languageLabels[lang];
+        if (!langToggleButton || !labels) return;
+        langToggleButton.querySelector('.lang-full').textContent = labels.full;
+        langToggleButton.querySelector('.lang-short').textContent = labels.short;
+    }
+
+    if (langToggleButton) {
+        updateLangButtonUI(currentLang);
+        langToggleButton.addEventListener('click', () => {
+            const nextLanguage = currentLang === 'zh-TW' ? 'en-US' : 'zh-TW';
+            switchLanguage(nextLanguage, false);
+            updateLangButtonUI(nextLanguage);
         });
     }
 
@@ -373,7 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         promptModal.classList.remove('opacity-0');
                         promptContent.classList.remove('scale-95', 'opacity-0');
                         promptContent.classList.add('scale-100', 'opacity-100');
-                        document.body.style.overflow = 'hidden';
+                        lockPageScroll('auth-prompt-modal');
                     }
                     return;
                 }
@@ -489,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
         authPromptContent.classList.add('scale-95', 'opacity-0');
         setTimeout(() => {
             authPromptModal.classList.add('hidden');
-            document.body.style.overflow = '';
+            unlockPageScroll('auth-prompt-modal');
         }, 300);
     }
 
@@ -714,9 +774,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 currentOrdersData = ordersData || [];
 
-                let dogSpent = 0;
-                let catSpent = 0;
+                const progressTotals = { dog: 0, cat: 0 };
+                const pendingTotals = { dog: 0, cat: 0 };
                 const EXCLUDED_PROGRESS_STATUSES = ['未結帳', '已取消'];
+                const addFactionAmount = (item, lineTotal, totals) => {
+                    if (item.target_faction === 'DOG') {
+                        totals.dog += lineTotal;
+                    } else if (item.target_faction === 'CAT') {
+                        totals.cat += lineTotal;
+                    } else {
+                        const prefix = (item.product_id || item.sku || '').charAt(0).toUpperCase();
+                        if (prefix === 'D') totals.dog += lineTotal;
+                        else if (prefix === 'C') totals.cat += lineTotal;
+                        else if (prefix === 'E') {
+                            totals.dog += lineTotal / 2;
+                            totals.cat += lineTotal / 2;
+                        }
+                    }
+                };
 
                 const ordersContainer = document.getElementById('member-orders-container');
                 if (ordersContainer) {
@@ -729,25 +804,13 @@ document.addEventListener('DOMContentLoaded', () => {
                             const orderStatus = String(order.status || '').trim();
                             const isCountableForProgress = !EXCLUDED_PROGRESS_STATUSES.includes(orderStatus);
 
-                            if (isCountableForProgress) {
-                                items.forEach(item => {
-                                    const lineTotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
-                                    if (item.target_faction === 'DOG') {
-                                        dogSpent += lineTotal;
-                                    } else if (item.target_faction === 'CAT') {
-                                        catSpent += lineTotal;
-                                    } else {
-                                        // 相容升級前的歷史訂單（無 target_faction 欄位時退回舊規則）
-                                        const prefix = (item.product_id || item.sku || '').charAt(0).toUpperCase();
-                                        if (prefix === 'D') dogSpent += lineTotal;
-                                        else if (prefix === 'C') catSpent += lineTotal;
-                                        else if (prefix === 'E') {
-                                            dogSpent += (lineTotal / 2);
-                                            catSpent += (lineTotal / 2);
-                                        }
-                                    }
-                                });
-                            }
+                            items.forEach(item => {
+                                const lineTotal = (Number(item.price) || 0) * (Number(item.quantity) || 0);
+                                const totals = orderStatus === '未結帳' ? pendingTotals : progressTotals;
+                                if (isCountableForProgress || orderStatus === '未結帳') {
+                                    addFactionAmount(item, lineTotal, totals);
+                                }
+                            });
 
                             // 渲染歷史訂單列表
                             const itemNames = items.map(i => i.name).join('、');
@@ -785,6 +848,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
 
+                const dogSpent = progressTotals.dog;
+                const catSpent = progressTotals.cat;
+                const dogPending = pendingTotals.dog;
+                const catPending = pendingTotals.cat;
                 console.log(`[會員狀態] 總額: ${totalSpent}, 狗派貢獻: ${dogSpent}, 貓派貢獻: ${catSpent}`);
 
                 const dogProgressValue = document.getElementById('dog-progress-value');
@@ -793,9 +860,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 const catTierBadge = document.getElementById('cat-tier-badge');
                 const dogProgressBar = document.getElementById('dog-progress-bar');
                 const catProgressBar = document.getElementById('cat-progress-bar');
+                const dogVerifiedSpend = document.getElementById('dog-verified-spend');
+                const catVerifiedSpend = document.getElementById('cat-verified-spend');
+                const dogPendingSpend = document.getElementById('dog-pending-spend');
+                const catPendingSpend = document.getElementById('cat-pending-spend');
 
                 if (dogTierBadge) dogTierBadge.textContent = getTierTitle('dog', dogSpent);
                 if (catTierBadge) catTierBadge.textContent = getTierTitle('cat', catSpent);
+                if (dogVerifiedSpend) dogVerifiedSpend.textContent = `NT$ ${Math.floor(dogSpent).toLocaleString()}`;
+                if (catVerifiedSpend) catVerifiedSpend.textContent = `NT$ ${Math.floor(catSpent).toLocaleString()}`;
+                if (dogPendingSpend) dogPendingSpend.textContent = `NT$ ${Math.floor(dogPending).toLocaleString()}`;
+                if (catPendingSpend) catPendingSpend.textContent = `NT$ ${Math.floor(catPending).toLocaleString()}`;
 
                 if (dogProgressValue) dogProgressValue.textContent = `${Math.floor(dogSpent).toLocaleString()} / 10,000`;
                 if (catProgressValue) catProgressValue.textContent = `${Math.floor(catSpent).toLocaleString()} / 10,000`;
@@ -1253,17 +1328,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const sizeBadges = product.pet_type !== 'CAT' && !product.pet_sizes.includes('ALL')
                 ? product.pet_sizes.map(size => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zera-cream text-zera-black/70">${PET_SIZE_LABELS[size] || size}</span>`).join('')
                 : '';
-            const tagBadges = product.tags.slice(0, 2).map(tag => `<span class="text-[10px] text-zera-tan">#${tag}</span>`).join(' ');
+            const tagBadges = product.tags.slice(0, 2).map(tag => `<span class="kamehame-ha-badge"><span class="badge-text">#${tag}</span></span>`).join('');
+            const fallbackImage = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 400%22%3E%3Crect width=%22400%22 height=%22400%22 fill=%22%23f3f4f6%22/%3E%3C/svg%3E';
 
             const imageSlides = product.images.map((imgUrl, imgIndex) => `
-                <img src="${imgUrl}" alt="${product.name}" loading="lazy" onclick="openLightbox(${itemIndex}, ${imgIndex})" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
+                <img src="${imgUrl}" alt="${product.name}" width="400" height="400" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${fallbackImage}'" onclick="openLightbox(${itemIndex}, ${imgIndex})" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
             `).join('');
 
             return `
             <div class="bg-white p-4 sm:p-5 rounded-3xl border border-zera-tan/10 shadow-sm text-zera-black hover:shadow-md transition-shadow flex flex-col items-center">
-                <div class="h-44 sm:h-56 w-full rounded-2xl mb-4 overflow-hidden relative group">
+                <div class="r2-img-box w-full aspect-square mb-4 overflow-hidden relative group">
                     <span class="absolute top-2.5 left-2.5 z-10 text-[10px] px-2.5 py-0.5 rounded-full tracking-wider ${badge.cls}">${badge.text}</span>
-                    <div class="flex overflow-x-auto snap-x snap-mandatory h-full w-full hide-scrollbar">
+                    <div class="carousel-slide-box flex overflow-x-auto snap-x snap-mandatory h-full w-full hide-scrollbar">
                         ${imageSlides}
                     </div>
                     <div class="absolute bottom-2 left-0 w-full flex justify-center gap-1.5 pointer-events-none opacity-60">
@@ -1272,7 +1348,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
 
                 <div class="w-full text-left">
-                    <div class="flex items-center gap-1 mb-1 flex-wrap">${sizeBadges} ${tagBadges}</div>
+                    <div class="product-tags-container mb-1">${sizeBadges} ${tagBadges}</div>
                     <h3 class="text-sm font-bold mb-1 line-clamp-1">${product.name}</h3>
                     <p class="text-zera-black/60 text-[11px] mb-4 line-clamp-2 leading-relaxed">${product.desc}</p>
                 </div>
@@ -1288,14 +1364,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // 3. 商品資料獲取 (連接 Google Sheets API)
     // ==========================================
-    async function fetchProductsData() {
+    async function fetchProductsData(isInitialLoad = false) {
+        const grid = document.getElementById('product-grid');
+        if (grid) {
+            grid.setAttribute('aria-busy', 'true');
+            grid.innerHTML = '<div class="col-span-full py-12" role="status"><div class="product-data-skeleton"></div><div class="product-data-skeleton"></div><div class="product-data-skeleton"></div></div>';
+        }
+
         try {
             // ★ 請將下方引號內的網址替換為您在 Apps Script 複製的 Web app URL
             const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzVSFUDfgg2bLukXF-rSHlnhg_jX3UkmejTnoFM3WsV_ETot6wuEFsWcpy9oFX9ggI3RQ/exec';
-            
-            const response = await fetch(GOOGLE_SHEET_API_URL);
-            if (!response.ok) throw new Error(`商品資料載入失敗：HTTP ${response.status}`);
-            const rawRows = await response.json();
+
+            const rawRows = await fetchJsonWithTimeout(GOOGLE_SHEET_API_URL, 8000);
             if (!Array.isArray(rawRows)) throw new Error('商品資料格式錯誤：預期取得資料列陣列。');
 
             // 正規化解析新版 11 欄資料：
@@ -1370,14 +1450,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error('商品資料載入失敗:', error);
-            // 失敗時的防呆顯示
-            const grid = document.getElementById('product-grid');
-            if (grid) grid.innerHTML = `<div class="col-span-full text-center py-12 text-red-800 text-sm">無法載入商品資料，請稍後再試。</div>`;
+            if (grid) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                const retryBox = document.createElement('div');
+                retryBox.className = 'network-retry-box col-span-full';
+                retryBox.innerHTML = '<p></p><button type="button" class="retry-action-btn">重新載入商品</button>';
+                retryBox.querySelector('p').textContent = errorMessage.includes('逾時')
+                    ? errorMessage
+                    : '無法載入商品資料，請檢查網路後重試。';
+                retryBox.querySelector('button').addEventListener('click', () => fetchProductsData());
+                grid.innerHTML = '';
+                grid.appendChild(retryBox);
+            }
         } finally {
-            hideLoader(); // 初始化資料抓取完畢，隱藏 Loader
+            if (grid) grid.setAttribute('aria-busy', 'false');
+            if (isInitialLoad) hideLoader();
         }
     }
-    fetchProductsData();
+
+    async function fetchJsonWithTimeout(url, timeoutMs) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) throw new Error(`商品資料載入失敗：HTTP ${response.status}`);
+            return await response.json();
+        } catch (error) {
+            if (controller.signal.aborted) {
+                throw new Error('商品資料載入逾時，請檢查網路後重試。');
+            }
+            throw error;
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
+    }
+
+    fetchProductsData(true);
 
     // ==========================================
     // 4. Product Modal (規格選擇器) 邏輯
@@ -1457,7 +1565,7 @@ document.addEventListener('DOMContentLoaded', () => {
             promptModal.classList.remove('opacity-0');
             promptContent.classList.remove('scale-95', 'opacity-0');
             promptContent.classList.add('scale-100', 'opacity-100');
-            document.body.style.overflow = 'hidden';
+            lockPageScroll('auth-prompt-modal');
             return;
         }
 
@@ -1477,7 +1585,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalEl.classList.remove('opacity-0');
         modalContent.classList.remove('translate-y-full', 'md:translate-y-8', 'opacity-0');
         modalContent.classList.add('translate-y-0', 'opacity-100');
-        document.body.style.overflow = 'hidden';
+        lockPageScroll('product-modal');
     };
 
     window.closeProductModal = function() {
@@ -1488,7 +1596,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalContent.classList.add('translate-y-full', 'md:translate-y-8', 'opacity-0');
         window.setTimeout(() => {
             modalEl.classList.add('hidden');
-            document.body.style.overflow = '';
+            unlockPageScroll('product-modal');
         }, 300);
     };
 
@@ -1531,17 +1639,15 @@ document.addEventListener('DOMContentLoaded', () => {
         label.textContent = '規格';
 
         const optionsContainer = document.createElement('div');
-        optionsContainer.className = 'flex flex-wrap gap-2';
+        optionsContainer.className = 'spec-selector-group';
 
         specs.forEach(spec => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'px-4 py-2 text-xs border rounded-md transition-colors';
+            button.className = 'spec-option-btn';
             button.textContent = spec;
             const selected = currentModalSelections['規格'] === spec;
-            button.classList.add(...(selected
-                ? ['border-zera-tan', 'bg-zera-tan', 'text-white']
-                : ['border-zera-tan/20', 'text-zera-black/70', 'hover:border-zera-tan']));
+            if (selected) button.classList.add('is-active');
             button.addEventListener('click', () => {
                 currentModalSelections['規格'] = spec;
                 renderModalUI();
@@ -1647,9 +1753,24 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     const checkoutBtn = document.getElementById('checkout-btn');
     const logisticsSelect = document.getElementById('logistics-select');
+    const shippingModeButtons = document.querySelectorAll('[data-shipping-mode]');
     const cvsSearchArea = document.getElementById('cvs-search-area');
     const homeDeliveryArea = document.getElementById('home-delivery-area');
     const shipAddressInput = document.getElementById('ship-address');
+
+    function syncShippingModeButtons() {
+        if (!logisticsSelect) return;
+        const selectedMode = logisticsSelect.value === '7-11' || logisticsSelect.value === 'FamilyMart'
+            ? 'cvs'
+            : logisticsSelect.value === 'BlackCat' || logisticsSelect.value === 'HCT'
+                ? 'home'
+                : '';
+        shippingModeButtons.forEach(button => {
+            const active = button.dataset.shippingMode === selectedMode;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
+    }
     
     // 儲存用戶最終選定的物流與門市資料
     let selectedShippingMeta = null;
@@ -1658,9 +1779,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (checkoutBtn) {
         checkoutBtn.addEventListener('click', () => {
             if (!currentUser) {
-                document.getElementById('auth-prompt-modal').classList.remove('hidden');
-                document.getElementById('auth-prompt-content').classList.remove('scale-95', 'opacity-0');
-                document.getElementById('auth-prompt-content').classList.add('scale-100', 'opacity-100');
+                const promptModal = document.getElementById('auth-prompt-modal');
+                const promptContent = document.getElementById('auth-prompt-content');
+                promptModal.classList.remove('hidden');
+                void promptModal.offsetWidth;
+                promptModal.classList.remove('opacity-0');
+                promptContent.classList.remove('scale-95', 'opacity-0');
+                promptContent.classList.add('scale-100', 'opacity-100');
+                lockPageScroll('auth-prompt-modal');
                 return;
             }
             if (cartState.length === 0) {
@@ -1688,19 +1814,37 @@ document.addEventListener('DOMContentLoaded', () => {
         logisticsSelect.addEventListener('change', (e) => {
             const method = e.target.value;
             selectedShippingMeta = null; // 重置已選資料
-            document.getElementById('cvs-selected-display').classList.add('hidden');
+            document.getElementById('cvs-selected-display')?.classList.add('hidden');
             
             if (method === '7-11' || method === 'FamilyMart') {
-                cvsSearchArea.classList.remove('hidden');
-                homeDeliveryArea.classList.add('hidden');
-                shipAddressInput.required = false;
+                cvsSearchArea?.classList.remove('hidden');
+                homeDeliveryArea?.classList.add('hidden');
+                if (shipAddressInput) shipAddressInput.required = false;
             } else if (method === 'BlackCat' || method === 'HCT') {
-                cvsSearchArea.classList.add('hidden');
-                homeDeliveryArea.classList.remove('hidden');
-                shipAddressInput.required = true;
+                cvsSearchArea?.classList.add('hidden');
+                homeDeliveryArea?.classList.remove('hidden');
+                if (shipAddressInput) shipAddressInput.required = true;
+            }
+
+            syncShippingModeButtons();
+            const activePanel = method === '7-11' || method === 'FamilyMart' ? cvsSearchArea : homeDeliveryArea;
+            if (activePanel && !activePanel.classList.contains('hidden')) {
+                window.requestAnimationFrame(() => activePanel.scrollIntoView({ behavior: 'smooth', block: 'center' }));
             }
         });
     }
+
+    shippingModeButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            if (!logisticsSelect) return;
+            const mode = button.dataset.shippingMode;
+            const isCvsSelected = logisticsSelect.value === '7-11' || logisticsSelect.value === 'FamilyMart';
+            const isHomeSelected = logisticsSelect.value === 'BlackCat' || logisticsSelect.value === 'HCT';
+            if (mode === 'cvs' && !isCvsSelected) logisticsSelect.value = '7-11';
+            if (mode === 'home' && !isHomeSelected) logisticsSelect.value = 'BlackCat';
+            logisticsSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
 
     // C. 超商門市 JSON 搜尋邏輯
     const cvsSearchBtn = document.getElementById('cvs-search-btn');
@@ -1916,7 +2060,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // 網銀轉帳防呆驗證
             if (method === '網銀轉帳') {
                 last5 = document.getElementById('bank-last-5').value.trim();
-                if (!last5 || last5.length !== 5 || isNaN(last5)) {
+                if (!/^\d{5}$/.test(last5)) {
                     alert('請輸入正確的匯款帳號末 5 碼（需為 5 位數字）');
                     return;
                 }
@@ -2087,7 +2231,7 @@ document.addEventListener('DOMContentLoaded', () => {
         lb.classList.add('flex');
         void lb.offsetWidth; // 觸發瀏覽器重繪
         lb.classList.remove('opacity-0');
-        document.body.style.overflow = 'hidden'; // 鎖定背景滾動
+        lockPageScroll('lightbox');
     };
 
     window.closeLightbox = function() {
@@ -2096,7 +2240,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => {
             lb.classList.add('hidden');
             lb.classList.remove('flex');
-            document.body.style.overflow = ''; 
+            unlockPageScroll('lightbox');
         }, 300);
     };
 
@@ -2208,14 +2352,13 @@ document.addEventListener('DOMContentLoaded', () => {
         modal.classList.remove('opacity-0');
         content.classList.remove('scale-95');
         content.classList.add('scale-100');
-        document.body.style.overflow = 'hidden';
-        document.documentElement.style.overflow = 'hidden';
+        lockPageScroll('order-details-modal');
     };
 
     window.closeOrderDetails = function(immediate = false) {
         const modal = document.getElementById('order-details-modal');
         const content = document.getElementById('order-details-content');
-        unlockPageScroll();
+        unlockPageScroll('order-details-modal');
         if (!modal || !content) return;
 
         modal.classList.add('opacity-0');
@@ -2400,12 +2543,17 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('groom-step-2').classList.add('hidden');
         document.getElementById('groom-step-3').classList.add('hidden');
         const stepElement = document.getElementById(step === 1 ? 'grooming-step-1' : `groom-step-${step}`);
+        if (!stepElement) return;
         stepElement.classList.remove('hidden');
+        const progressFill = document.getElementById('grooming-progress-fill');
+        if (progressFill) progressFill.style.width = `${(step / 3) * 100}%`;
 
         // 更新進度條樣式
         for (let i = 1; i <= 3; i++) {
             const indicator = document.getElementById(`groom-step-${i}-indicator`);
+            if (!indicator) continue;
             const circle = indicator.querySelector('div');
+            indicator.setAttribute('aria-current', i === step ? 'step' : 'false');
             if (i === step) {
                 indicator.classList.remove('opacity-40');
                 circle.className = 'w-8 h-8 mx-auto bg-zera-tan text-white rounded-full flex items-center justify-center font-serif text-sm transition-colors shadow-md';
@@ -2506,6 +2654,13 @@ document.addEventListener('DOMContentLoaded', () => {
         groomingState.petCount = petCount;
         groomingState.envData = { address, options: washSpace };
         groomingData.selectedSlots = [];
+        groomingState.selectedGroomer = null;
+        groomingState.selectedTime = null;
+        groomingState.amount = 0;
+        if (toCheckoutBtn) {
+            toCheckoutBtn.disabled = true;
+            toCheckoutBtn.textContent = '確認時段，前往結帳 Checkout';
+        }
 
         if (typeof showLoader === 'function') showLoader();
         try {
@@ -2513,7 +2668,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.setGroomingStep(2);
         } catch (error) {
             console.error(error);
-            alert('載入美容師資料失敗');
+            alert(`載入美容師資料失敗：${error.message}`);
         } finally {
             if (typeof hideLoader === 'function') hideLoader();
         }
@@ -2521,45 +2676,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 取得資料並渲染美容師卡片
     async function fetchGroomersDataAndRender() {
-        try {
-            // 1. 取得 Supabase 已被其他顧客預約的時段 (用於灰底防重複預約)
-            const { data: bookedData } = await supabase.from('grooming_reservations').select('*').neq('status', '已取消');
-            groomingState.bookedSlots = (bookedData || []).flatMap(row => {
-                let slots = row.reserved_slots;
-                if (typeof slots === 'string') {
-                    try {
-                        slots = JSON.parse(slots);
-                    } catch {
-                        slots = [];
-                    }
+        groomingState.bookedSlots = await fetchBookedGroomingSlots();
+
+        // 目前美容師檔案由頁面內的既有資料提供。
+        const groomers = [
+            { id: 'GR-01', name: 'Mika 林', title: '首席星級匠人', desc: '擁有 8 年頂級寵物沙龍經驗，專精於長毛犬種修剪與貓咪零壓力誘導洗浴。', price: 2500, slots: '11/6 21:00,11/7 16:30,11/8 14:00' },
+            { id: 'GR-02', name: 'Sato 佐藤', title: '日系造型總監', desc: '赴日進修獲雙料認證，擅長日系立體造型，極度注重寵物膚質調理。', price: 2800, slots: '11/6 21:00,11/7 10:00,11/9 13:00' }
+        ];
+
+        groomingState.groomersData = groomers;
+        renderGroomers();
+    }
+
+    async function fetchBookedGroomingSlots() {
+        const { data, error } = await supabase
+            .from('grooming_reservations')
+            .select('*')
+            .neq('status', '已取消');
+        if (error) throw error;
+
+        return (data || []).flatMap(row => {
+            let slots = row.reserved_slots;
+            if (typeof slots === 'string') {
+                try {
+                    slots = JSON.parse(slots);
+                } catch {
+                    throw new Error('美容預約時段資料格式錯誤，請稍後再試。');
                 }
-                const currentSlots = Array.isArray(slots) ? slots : [];
-                const legacySlots = row.groomer_id && row.reserved_time
-                    ? [{ groomer_id: row.groomer_id, time: row.reserved_time }]
-                    : [];
-                return [...currentSlots, ...legacySlots].map(slot => ({
-                    groomer_id: slot.groomer_id,
-                    reserved_time: slot.time || slot.reserved_time
-                }));
-            });
-
-            // 2. 模擬從 Google Sheets 第2張工作表取得美容師資料
-            // 實作時，請將此處改為您專門撈取 Groomer API 的 endpoint
-            /* const response = await fetch('YOUR_GROOMER_API_URL');
-               const groomers = await response.json(); */
-            
-            // 這裡給出一組高質感的假資料範例
-            const groomers = [
-                { id: 'GR-01', name: 'Mika 林', title: '首席星級匠人', desc: '擁有 8 年頂級寵物沙龍經驗，專精於長毛犬種修剪與貓咪零壓力誘導洗浴。', price: 2500, slots: '11/6 21:00,11/7 16:30,11/8 14:00' },
-                { id: 'GR-02', name: 'Sato 佐藤', title: '日系造型總監', desc: '赴日進修獲雙料認證，擅長日系立體造型，極度注重寵物膚質調理。', price: 2800, slots: '11/6 21:00,11/7 10:00,11/9 13:00' }
-            ];
-            
-            groomingState.groomersData = groomers;
-            renderGroomers();
-
-        } catch (err) {
-            console.error('無法讀取美容師資料', err);
-        }
+            }
+            const currentSlots = Array.isArray(slots) ? slots : [];
+            const legacySlots = row.groomer_id && row.reserved_time
+                ? [{ groomer_id: row.groomer_id, time: row.reserved_time }]
+                : [];
+            return [...currentSlots, ...legacySlots].map(slot => ({
+                groomer_id: slot.groomer_id,
+                reserved_time: slot.time || slot.reserved_time
+            }));
+        });
     }
 
     function renderGroomers() {
@@ -2581,7 +2734,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }).join('');
 
             return `
-                <div class="bg-zera-cream/10 border border-zera-tan/20 rounded-2xl p-5 flex flex-col justify-between">
+                <div class="groomer-card bg-zera-cream/10 border border-zera-tan/20 rounded-2xl p-5 flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-3">
                             <h4 class="font-bold text-zera-black text-sm">${g.name}</h4>
@@ -2592,7 +2745,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="border-t border-zera-tan/10 pt-3">
                         <p class="text-xs font-bold text-zera-tan mb-2 tracking-widest">單隻服務費: NT$ ${g.price.toLocaleString()}</p>
                         <p class="text-[10px] text-zera-black/50 mb-1">可預約時段 (實時更新)：</p>
-                        <div class="flex flex-wrap gap-2">
+                        <div class="groomer-slot-list">
                             ${slotBtns}
                         </div>
                     </div>
@@ -2648,7 +2801,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (groomSubmitBtn) {
         groomSubmitBtn.addEventListener('click', async () => {
             const last5 = document.getElementById('groom-bank-last-5').value.trim();
-            if (!last5 || last5.length !== 5 || isNaN(last5)) {
+            if (!/^\d{5}$/.test(last5)) {
                 alert('請輸入正確的匯款帳號末 5 碼（需為 5 位數字）');
                 return;
             }
@@ -2658,6 +2811,31 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof showLoader === 'function') showLoader();
 
             try {
+                const selectedSlot = groomingData.selectedSlots[0];
+                if (!selectedSlot) {
+                    alert('請先重新選擇美容師與預約時段。');
+                    window.setGroomingStep(2);
+                    return;
+                }
+
+                const latestBookedSlots = await fetchBookedGroomingSlots();
+                const slotHasBeenTaken = latestBookedSlots.some(slot =>
+                    slot.groomer_id === selectedSlot.groomer_id && slot.reserved_time === selectedSlot.time
+                );
+                if (slotHasBeenTaken) {
+                    groomingState.bookedSlots = latestBookedSlots;
+                    groomingState.selectedGroomer = null;
+                    groomingState.selectedTime = null;
+                    groomingState.amount = 0;
+                    groomingData.selectedSlots = [];
+                    renderGroomers();
+                    toCheckoutBtn.disabled = true;
+                    toCheckoutBtn.textContent = '確認時段，前往結帳 Checkout';
+                    window.setGroomingStep(2);
+                    alert('這個時段剛被其他顧客預約，請重新選擇時段。');
+                    return;
+                }
+
                 const { error } = await supabase.from('grooming_reservations').insert([{
                     member_id: currentUser.id,
                     contact_name: groomingData.name,
@@ -2673,7 +2851,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     payment_last5: last5,
                     status: '已付款處理中'
                 }]);
-                if (error) throw error;
+                if (error) {
+                    const isSlotConflict = error.code === '23505' || /duplicate|conflict/i.test(error.message || '');
+                    if (isSlotConflict) {
+                        groomingState.bookedSlots = await fetchBookedGroomingSlots();
+                        groomingState.selectedGroomer = null;
+                        groomingState.selectedTime = null;
+                        groomingState.amount = 0;
+                        groomingData.selectedSlots = [];
+                        renderGroomers();
+                        toCheckoutBtn.disabled = true;
+                        toCheckoutBtn.textContent = '確認時段，前往結帳 Checkout';
+                        window.setGroomingStep(2);
+                        alert('這個時段剛被其他顧客預約，請重新選擇時段。');
+                        return;
+                    }
+                    throw error;
+                }
 
                 let historyRefreshError = null;
                 try {

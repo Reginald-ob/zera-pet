@@ -51,34 +51,36 @@
 
     <!-- 全域導覽列 -->
     <nav class="sticky top-0 z-50 bg-zera-black text-zera-cream border-b border-zera-tan/30">
-        <div class="max-w-7xl mx-auto px-4 sm:px-8 h-20 flex items-center justify-between">
-            <div class="flex items-center gap-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-8 h-[60px] md:h-20 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 sm:gap-4 min-w-0">
                 <!-- 綁定 data-action 用於 JS 事件監聽，取代 inline onclick -->
                 <button data-action="toggle-mobile-menu" class="md:hidden p-2 focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
                 </button>
-                <div class="flex items-center gap-4 cursor-pointer" data-view-target="home-view">
-                    <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/adcf35f35dd57f83967de6db35dc279e.webp" alt="ZERA Logo" class="h-14 w-14 sm:h-16 sm:w-16 rounded-full object-cover drop-shadow-sm">
+                <div class="flex items-center gap-2 sm:gap-4 min-w-0 cursor-pointer" data-view-target="home-view">
+                    <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/adcf35f35dd57f83967de6db35dc279e.webp" alt="ZERA Logo" width="64" height="64" class="h-12 w-12 sm:h-14 sm:w-14 md:h-16 md:w-16 shrink-0 rounded-full object-cover drop-shadow-sm">
                     <h1 class="font-serif text-xl tracking-widest hidden sm:block">ZERA</h1>
                 </div>
             </div>
             
-            <div class="hidden md:flex items-center gap-4">
-                <select id="lang-switch" class="bg-transparent text-sm border border-zera-tan/30 rounded-full px-3 py-1 text-zera-cream focus:outline-none cursor-pointer">
-                    <option value="zh-TW" class="text-black">中文</option>
-                    <option value="en-US" class="text-black">EN</option>
-                </select>
-                <button data-view-target="member-view" class="text-sm border border-zera-tan/50 px-5 py-2 rounded-full hover:bg-zera-tan transition">會員中心</button>
-                <button data-view-target="cart-view" class="inline-block p-2 border border-zera-tan/50 rounded-full hover:bg-zera-tan transition relative">
+            <div class="flex shrink-0 items-center gap-2 sm:gap-4">
+                <button type="button" id="lang-toggle-btn" class="lang-btn" aria-label="Toggle language / 切換語言">
+                    <span class="lang-full">繁體中文</span>
+                    <span class="lang-short">繁中</span>
+                </button>
+                <div class="hidden md:flex items-center gap-4">
+                    <button data-view-target="member-view" class="text-sm border border-zera-tan/50 px-5 py-2 rounded-full hover:bg-zera-tan transition">會員中心</button>
+                    <button data-view-target="cart-view" aria-label="購物車" class="inline-block p-2 border border-zera-tan/50 rounded-full hover:bg-zera-tan transition relative">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                     <!-- 購物車數量標籤預留 -->
                     <span id="cart-count" class="absolute -top-1 -right-1 bg-zera-tan text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
+                    </button>
+                </div>
+                <button type="button" data-view-target="cart-view" aria-label="購物車" class="md:hidden inline-block p-2 border border-zera-tan/50 rounded-full hover:bg-zera-tan transition relative">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                    <span id="mobile-cart-count" class="absolute -top-1 -right-1 bg-zera-tan text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
                 </button>
             </div>
-            <button type="button" data-view-target="cart-view" aria-label="購物車" class="md:hidden inline-block p-2 border border-zera-tan/50 rounded-full hover:bg-zera-tan transition relative">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-                <span id="mobile-cart-count" class="absolute -top-1 -right-1 bg-zera-tan text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
-            </button>
         </div>
         <div class="hidden md:flex justify-center gap-12 py-3 bg-zera-charcoal text-xs uppercase tracking-widest border-t border-zera-tan/20 text-zera-cream/80">
             <a href="#brand-story" data-i18n="nav_brand" class="hover:text-zera-tan transition">品牌美學</a>
@@ -92,7 +94,7 @@
     </nav>
 
     <!-- 手機版選單 -->
-    <div id="mobile-menu" class="fixed top-20 left-0 hidden md:hidden bg-zera-black text-zera-cream p-4 space-y-4 shadow-lg w-full z-[100] border-b border-zera-tan/30">        <a href="#brand-story" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">品牌美學</a>
+    <div id="mobile-menu" class="fixed top-[60px] md:top-20 left-0 hidden md:hidden bg-zera-black text-zera-cream p-4 space-y-4 shadow-lg w-full z-[100] border-b border-zera-tan/30">        <a href="#brand-story" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">品牌美學</a>
         <a href="#latest-news" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">最新消息</a>
         <a href="#product-display" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">探索系列</a>
         <a href="#bespoke-service" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">預約配送</a>
@@ -115,10 +117,10 @@
                 <div class="grid grid-cols-2 gap-4">
                     <!-- 套用 PRD 規範：aspect-square (1/1) 與 object-contain -->
                     <div class="w-full rounded-2xl overflow-hidden bg-white border border-zera-tan/10">
-                        <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/77f7cf62609ed76a6a33339c107ab693.webp" class="w-full h-full aspect-square object-contain opacity-90" alt="Pet Lifestyle 1">
+                        <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/77f7cf62609ed76a6a33339c107ab693.webp" width="600" height="600" decoding="async" class="w-full h-full aspect-square object-contain opacity-90" alt="Pet Lifestyle 1">
                     </div>
                     <div class="w-full rounded-2xl overflow-hidden bg-white border border-zera-tan/10 mt-8">
-                        <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/b6fb390c9e6c965fb4646d38de1fa393.webp" class="w-full h-full aspect-square object-contain opacity-90" alt="Pet Lifestyle 2">
+                        <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/b6fb390c9e6c965fb4646d38de1fa393.webp" width="600" height="600" decoding="async" class="w-full h-full aspect-square object-contain opacity-90" alt="Pet Lifestyle 2">
                     </div>
                 </div>
             </section>
@@ -322,7 +324,7 @@
                         <div class="space-y-4 w-full md:w-80">
                             <!-- 狗派進度條 -->
                             <div id="dog-progress-wrap" class="transition-all duration-300">
-                                <div class="flex justify-between items-end mb-1.5">
+                                <div class="loyalty-progress-heading flex justify-between items-end mb-1.5">
                                     <div class="flex items-center gap-2">
                                         <span class="text-[10px] tracking-widest font-bold dog-text-title">狗派尊榮</span>
                                         <span id="dog-tier-badge" class="bg-zera-black text-zera-cream text-[9px] px-2 py-0.5 rounded-full tracking-widest font-serif transition-colors whitespace-nowrap">狗奴才</span>
@@ -342,11 +344,15 @@
                                     <span>3K</span>
                                     <span>10K</span>
                                 </div>
+                                <div class="loyalty-amount-badges">
+                                    <span class="amount-badge badge-verified">已付款計入升級：<span id="dog-verified-spend">NT$ 0</span></span>
+                                    <span class="amount-badge badge-pending">未結帳（暫不計入）：<span id="dog-pending-spend">NT$ 0</span></span>
+                                </div>
                             </div>
 
                             <!-- 貓派進度條 -->
                             <div id="cat-progress-wrap" class="transition-all duration-300">
-                                <div class="flex justify-between items-end mb-1.5">
+                                <div class="loyalty-progress-heading flex justify-between items-end mb-1.5">
                                     <div class="flex items-center gap-2">
                                         <span class="text-[10px] tracking-widest font-bold cat-text-title">貓派尊榮</span>
                                         <span id="cat-tier-badge" class="bg-zera-black text-zera-cream text-[9px] px-2 py-0.5 rounded-full tracking-widest font-serif transition-colors whitespace-nowrap">貓奴才</span>
@@ -365,6 +371,10 @@
                                     <span>1K</span>
                                     <span>3K</span>
                                     <span>10K</span>
+                                </div>
+                                <div class="loyalty-amount-badges">
+                                    <span class="amount-badge badge-verified">已付款計入升級：<span id="cat-verified-spend">NT$ 0</span></span>
+                                    <span class="amount-badge badge-pending">未結帳（暫不計入）：<span id="cat-pending-spend">NT$ 0</span></span>
                                 </div>
                             </div>
                         </div>
@@ -551,23 +561,25 @@
 
                 <!-- 右側：訂單摘要與結帳 -->
                 <div class="w-full lg:w-1/3">
-                    <div class="bg-white p-8 rounded-3xl border border-zera-tan/10 shadow-sm sticky top-28">
-                        <h3 class="font-serif text-lg tracking-widest mb-6 border-b border-zera-tan/10 pb-4">ORDER SUMMARY</h3>
+                    <div class="ssp-checkout-card sticky top-28">
+                        <h3 class="ssp-card-title font-serif tracking-widest border-b border-zera-tan/10 pb-3">ORDER SUMMARY</h3>
                         
-                        <div class="space-y-4 text-sm mb-6">
-                            <div class="flex justify-between text-zera-black/70">
-                                <span>商品小計 (Items Amount)</span>
-                                <span id="cart-subtotal" class="font-serif tracking-wide">NT$ 0</span>
+                        <div>
+                            <div class="ssp-row text-zera-black/70">
+                                <span class="ssp-label">商品小計 (Items Amount)</span>
+                                <span id="cart-subtotal" class="ssp-amount font-serif tracking-wide">NT$ 0</span>
                             </div>
-                            <div class="flex justify-between text-zera-black/70">
-                                <span>物流運費 (Shipping)</span>
-                                <span class="text-xs italic text-zera-tan text-right">結帳時依溫層/材積計算</span>
+                            <div class="ssp-row text-zera-black/70">
+                                <span class="ssp-label">物流運費 (Shipping)</span>
+                                <span class="ssp-amount ssp-shipping-note text-xs italic text-zera-tan">結帳時依溫層/材積計算</span>
                             </div>
                         </div>
 
-                        <div class="border-t border-zera-tan/20 pt-6 mb-8 flex justify-between items-end">
-                            <span class="text-sm font-bold tracking-widest">總計 TOTAL</span>
-                            <span id="cart-total" class="font-serif text-2xl text-zera-tan">NT$ 0</span>
+                        <hr class="ssp-divider">
+
+                        <div class="ssp-row ssp-total-row">
+                            <span class="ssp-label">總計 TOTAL</span>
+                            <span id="cart-total" class="ssp-amount font-serif text-zera-tan">NT$ 0</span>
                         </div>
 
                         <button id="checkout-btn" data-i18n="btn_checkout" class="w-full border border-zera-tan bg-zera-tan text-zera-cream hover:bg-transparent hover:text-zera-tan font-serif tracking-widest py-3.5 rounded-full transition-all duration-300 text-xs uppercase text-center block">
@@ -608,6 +620,10 @@
                         <h3 class="font-serif text-lg tracking-widest mb-6 border-b border-zera-tan/10 pb-4 uppercase">Shipping Method / 物流方式</h3>
                         <div>
                             <label class="block text-xs tracking-widest mb-2 font-serif text-zera-black/70">選擇物流</label>
+                            <div class="shipping-mode-tabs mb-3" role="group" aria-label="選擇配送類型">
+                                <button type="button" class="shipping-mode-btn" data-shipping-mode="cvs" aria-pressed="false">超商取貨</button>
+                                <button type="button" class="shipping-mode-btn" data-shipping-mode="home" aria-pressed="false">宅配到府</button>
+                            </div>
                             <select id="logistics-select" required class="w-full bg-zera-cream/20 border border-zera-tan/30 rounded-lg px-4 py-2.5 text-zera-black focus:outline-none focus:border-zera-tan transition-colors text-sm cursor-pointer appearance-none">
                                 <option value="" disabled selected>請選擇物流方式</option>
                                 <option value="7-11">7-11 超商取貨</option>
@@ -643,7 +659,7 @@
                     </div>
 
                     <!-- 最終送出按鈕 -->
-                    <div class="pt-8 border-t border-zera-tan/10 mt-8">
+                    <div class="checkout-submit-area pt-8 border-t border-zera-tan/10 mt-8">
                         <button type="submit" id="final-submit-btn" class="w-full border border-zera-tan bg-zera-tan text-zera-cream hover:bg-transparent hover:text-zera-tan font-serif tracking-widest py-4 rounded-full transition-all duration-300 text-sm uppercase text-center block shadow-md">
                             確認送出訂單 Submit Order
                         </button>
@@ -709,7 +725,7 @@
                         </div>
                         <div>
                             <label class="block text-[10px] tracking-widest mb-1.5 font-serif text-zera-black/70">請輸入匯款帳號末 5 碼 (必填)</label>
-                            <input type="text" id="bank-last-5" maxlength="5" placeholder="例如：12345" class="w-full bg-white border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan transition-colors font-serif tracking-widest text-center">
+                            <input type="text" id="bank-last-5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" placeholder="例如：12345" class="w-full bg-white border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan transition-colors font-serif tracking-widest text-center">
                         </div>
                     </div>
                 </div>
@@ -745,6 +761,9 @@
                         <div class="w-8 h-8 mx-auto bg-zera-cream text-zera-black rounded-full flex items-center justify-center font-serif text-sm transition-colors border border-zera-tan/30">3</div>
                         <p class="text-[10px] mt-2 tracking-widest font-bold">預約結帳</p>
                     </div>
+                </div>
+                <div class="grooming-progress-track" aria-hidden="true">
+                    <div id="grooming-progress-fill"></div>
                 </div>
 
                 <div class="bg-white p-8 md:p-12 rounded-3xl border border-zera-tan/20 shadow-sm relative">
@@ -1117,7 +1136,7 @@
                             </div>
                             <div>
                                 <label class="block text-[10px] tracking-widest mb-1.5 font-serif text-zera-black/70">請輸入匯款帳號末 5 碼 (必填)</label>
-                                <input type="text" id="groom-bank-last-5" maxlength="5" placeholder="例如：12345" class="w-full bg-white border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan transition-colors font-serif tracking-widest text-center">
+                                <input type="text" id="groom-bank-last-5" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" placeholder="例如：12345" class="w-full bg-white border border-zera-tan/30 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-zera-tan transition-colors font-serif tracking-widest text-center">
                             </div>
                         </div>
 
@@ -1175,19 +1194,19 @@
     <div id="product-modal" class="fixed inset-0 z-[120] bg-zera-black/80 hidden opacity-0 transition-opacity duration-300 backdrop-blur-sm flex items-end md:items-center justify-center">
         
         <!-- Modal 內容容器 -->
-        <div class="bg-white w-full md:w-[600px] rounded-t-3xl md:rounded-3xl overflow-hidden relative transform translate-y-full md:translate-y-8 opacity-0 transition-all duration-300" id="product-modal-content">
+        <div class="bg-white w-full md:w-[600px] max-h-[90vh] max-h-[90dvh] rounded-t-3xl md:rounded-3xl overflow-hidden relative transform translate-y-full md:translate-y-8 opacity-0 transition-all duration-300" id="product-modal-content">
             
             <!-- 關閉按鈕 -->
             <button data-action="close-product-modal" class="absolute top-4 right-4 z-10 p-2 text-zera-black/50 hover:text-zera-black transition-colors">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
 
-            <div class="p-6 md:p-8 flex flex-col gap-6 max-h-[85vh] overflow-y-auto hide-scrollbar">
+            <div class="product-modal-scroll-body p-6 md:p-8 flex flex-col gap-6 max-h-[85vh] overflow-y-auto hide-scrollbar">
                 
                 <!-- 商品基本資訊 -->
                 <div class="flex gap-4 items-center border-b border-zera-tan/10 pb-6">
                     <div class="w-24 h-24 rounded-xl border border-zera-tan/20 p-2 bg-zera-cream/20 flex-shrink-0">
-                        <img id="modal-img" src="" alt="Product" class="w-full h-full object-contain">
+                        <img id="modal-img" src="" alt="Product" width="400" height="400" decoding="async" class="w-full h-full object-contain">
                     </div>
                     <div>
                         <h3 id="modal-title" class="font-bold text-zera-black text-lg leading-tight mb-2">載入中...</h3>
@@ -1295,7 +1314,7 @@
             </div>
 
             <!-- Footer (固定底部，手機版自適應不溢出) -->
-            <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[rgba(16,86,82,0.5)] border-t border-[rgba(16,86,82,0.3)]">
+            <div class="order-details-footer shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[rgba(16,86,82,0.5)] border-t border-[rgba(16,86,82,0.3)]">
                 <div class="flex items-baseline gap-2">
                     <span class="text-[10px] font-bold text-black/70 uppercase">Total</span>
                     <label class="text-lg sm:text-[20px] text-[#2B2B2F] font-black leading-none" id="modal-detail-total">NT$ 0</label>
