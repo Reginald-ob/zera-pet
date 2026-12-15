@@ -15,10 +15,10 @@
     
     <!-- 獨立的 CSS 檔案 -->
     <link rel="stylesheet" href="style.css">
-    <!-- Supabase JS SDK (固定版本並驗證 SRI) -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-    <!-- 您的獨立 JS 檔案 (需放在 Supabase SDK 之後) -->
-    <script src="main.js"></script>
+    <!-- Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- 獨立 JS 檔案（使用 defer 確保 DOM 元素皆已建立） -->
+    <script src="main.js" defer></script>
 </head>
 <body class="bg-zera-cream text-zera-black font-sans tracking-wide relative">
 

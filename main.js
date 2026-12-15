@@ -452,15 +452,17 @@ document.addEventListener('DOMContentLoaded', () => {
         groomer: { url: 'groomer-portal.html', label: '美容師後台' },
         staff: { url: 'staff-ops.html', label: '員工後台' }
     };
-    const backendEntryButton = document.getElementById('enter-backend-btn');
     let backendEntryRequestId = 0;
 
     async function syncBackendEntryButton(session) {
         const requestId = ++backendEntryRequestId;
-        if (!backendEntryButton) return;
+        const btn = document.getElementById('enter-backend-btn');
+        if (!btn) return;
 
-        backendEntryButton.hidden = true;
-        backendEntryButton.href = '#';
+        btn.hidden = true;
+        btn.style.display = 'none';
+        btn.href = '#';
+
         if (!session?.user) return;
 
         try {
@@ -476,14 +478,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const route = staff?.is_active && Object.prototype.hasOwnProperty.call(ROLE_ROUTES, staff.role)
-                ? ROLE_ROUTES[staff.role]
+            const normalizedRole = String(staff?.role || '').trim().toLowerCase();
+            const route = staff?.is_active && Object.prototype.hasOwnProperty.call(ROLE_ROUTES, normalizedRole)
+                ? ROLE_ROUTES[normalizedRole]
                 : null;
+
             if (!route) return;
 
-            backendEntryButton.href = route.url;
-            backendEntryButton.textContent = route.label;
-            backendEntryButton.hidden = false;
+            btn.href = route.url;
+            btn.textContent = route.label;
+            btn.hidden = false;
+            btn.style.display = 'inline-flex';
         } catch (error) {
             if (requestId === backendEntryRequestId) {
                 console.error('同步後台入口失敗：', error);
@@ -721,6 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     currentUser = data.user;
                     sessionStorage.removeItem(`zera_profile_guided_${currentUser.id}`);
+                    await syncBackendEntryButton(data.session);
                     document.querySelector('[data-view-target="member-view"]')?.click();
                     await fetchAndRenderMemberData(currentUser.id, currentUser.email, { redirectIfIncomplete: true });
                     alert('登入成功！歡迎回到 ZERA。');
