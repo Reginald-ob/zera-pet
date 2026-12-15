@@ -1,4 +1,38 @@
 // ==========================================
+    // 安全輔助函式 (Security Helpers)
+    // ==========================================
+    const DEFAULT_PRODUCT_IMAGE = 'https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/77f7cf62609ed76a6a33339c107ab693.webp';
+    const PRODUCT_FALLBACK_IMAGE_DATA_URL = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 400%22%3E%3Crect width=%22400%22 height=%22400%22 fill=%22%23f3f4f6%22/%3E%3C/svg%3E';
+
+    // 通用 HTML 跳脫（含單引號），用於任何插入 innerHTML 的外部資料
+    function escapeHtmlSafe(value) {
+        if (value === null || value === undefined) return '';
+        return String(value).replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[char]);
+    }
+
+    // 僅允許 http(s) 圖片來源，避免 javascript: 等危險 URL
+    function sanitizeImageUrl(url, fallback = '') {
+        if (typeof url !== 'string') return fallback;
+        const trimmed = url.trim();
+        if (!trimmed) return fallback;
+        try {
+            const parsed = new URL(trimmed, window.location.href);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                return parsed.href;
+            }
+        } catch (error) {
+            // 無效 URL 一律視為不安全
+        }
+        return fallback;
+    }
+
+// ==========================================
     // 0. 全域狀態管理 (State Management) 擴充
     // ==========================================
     
@@ -198,51 +232,78 @@
 
         container.innerHTML = cartState.map(item => {
             const key = getCartItemKey(item);
+            const safeKey = escapeHtmlSafe(key);
+            const safeName = escapeHtmlSafe(item.name);
+            const safeVariant = escapeHtmlSafe(item.variant);
+            const safeSku = escapeHtmlSafe(item.sku);
+            const safeImg = escapeHtmlSafe(sanitizeImageUrl(item.img));
+            const quantity = Number(item.quantity) || 0;
+            const price = Number(item.price) || 0;
             const factionLabel = item.target_faction === 'CAT' ? '貓派尊榮' : '狗派尊榮';
             const factionBadgeHtml = item.pet_type === 'BOTH'
-                ? `<button type="button" onclick="window.toggleCartItemFaction('${key}')" class="mt-1 inline-flex items-center gap-1 text-[11px] bg-zera-cream text-zera-tan hover:bg-zera-tan hover:text-white px-2.5 py-0.5 rounded-full transition-colors">累積至：${factionLabel} ⇄</button>`
+                ? `<button type="button" data-cart-action="toggle-faction" data-cart-key="${safeKey}" class="mt-1 inline-flex items-center gap-1 text-[11px] bg-zera-cream text-zera-tan hover:bg-zera-tan hover:text-white px-2.5 py-0.5 rounded-full transition-colors">累積至：${factionLabel} ⇄</button>`
                 : `<span class="mt-1 inline-block text-[11px] text-zera-black/50">累積至：${factionLabel}</span>`;
 
             return `
             <div class="flex flex-col md:grid md:grid-cols-12 gap-4 items-start md:items-center py-4 border-b border-zera-tan/10 relative">
                 <!-- 刪除按鈕 (手機版顯示於右上, 電腦版於左側) -->
-                <button onclick="removeCartItem('${key}')" class="absolute top-4 right-0 md:relative md:top-auto md:right-auto md:col-span-1 text-zera-black/40 hover:text-red-800 transition-colors">
+                <button type="button" data-cart-action="remove" data-cart-key="${safeKey}" aria-label="移除商品" class="absolute top-4 right-0 md:relative md:top-auto md:right-auto md:col-span-1 text-zera-black/40 hover:text-red-800 transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
 
                 <!-- 商品資訊 -->
                 <div class="col-span-5 flex gap-4 w-full">
                     <div class="w-20 h-20 bg-white rounded-lg border border-zera-tan/10 overflow-hidden flex-shrink-0">
-                        <img src="${item.img}" class="w-full h-full object-contain p-1" alt="${item.name}">
+                        <img src="${safeImg}" class="w-full h-full object-contain p-1" alt="${safeName}">
                     </div>
                     <div class="flex flex-col justify-center pr-6">
-                        <h4 class="text-sm font-bold text-zera-black line-clamp-1">${item.name}</h4>
-                        <p class="text-xs text-zera-black/60 mt-1">規格: ${item.variant}</p>
+                        <h4 class="text-sm font-bold text-zera-black line-clamp-1">${safeName}</h4>
+                        <p class="text-xs text-zera-black/60 mt-1">規格: ${safeVariant}</p>
                         ${factionBadgeHtml}
-                        <p class="text-[10px] font-serif text-zera-black/40 mt-1 tracking-widest">SKU: ${item.sku}</p>
+                        <p class="text-[10px] font-serif text-zera-black/40 mt-1 tracking-widest">SKU: ${safeSku}</p>
                     </div>
                 </div>
 
                 <!-- 單價 (手機版隱藏) -->
                 <div class="col-span-2 text-center hidden md:block font-serif text-sm">
-                    NT$ ${item.price.toLocaleString()}
+                    NT$ ${price.toLocaleString()}
                 </div>
 
                 <!-- 數量控制 -->
                 <div class="col-span-2 flex items-center justify-start md:justify-center w-full mt-2 md:mt-0">
                     <div class="flex items-center border border-zera-tan/30 rounded-full px-2 py-1">
-                        <button onclick="changeCartQuantity('${key}', -1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">-</button>
-                        <span class="w-8 text-center text-xs font-serif">${item.quantity}</span>
-                        <button onclick="changeCartQuantity('${key}', 1)" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">+</button>
+                        <button type="button" data-cart-action="decrease" data-cart-key="${safeKey}" aria-label="減少數量" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">-</button>
+                        <span class="w-8 text-center text-xs font-serif">${quantity}</span>
+                        <button type="button" data-cart-action="increase" data-cart-key="${safeKey}" aria-label="增加數量" class="w-6 h-6 flex items-center justify-center text-zera-black hover:text-zera-tan focus:outline-none">+</button>
                     </div>
                 </div>
 
                 <!-- 小計 (手機版顯示於右下) -->
                 <div class="col-span-2 text-right font-serif text-sm font-bold text-zera-tan absolute bottom-4 right-0 md:relative md:bottom-auto md:right-auto md:mt-0">
-                    NT$ ${(item.price * item.quantity).toLocaleString()}
+                    NT$ ${(price * quantity).toLocaleString()}
                 </div>
             </div>
         `}).join('');
+
+        container.querySelectorAll('[data-cart-action]').forEach(button => {
+            button.addEventListener('click', () => {
+                const key = button.dataset.cartKey;
+                switch (button.dataset.cartAction) {
+                    case 'toggle-faction':
+                        window.toggleCartItemFaction(key);
+                        break;
+                    case 'remove':
+                        window.removeCartItem(key);
+                        break;
+                    case 'decrease':
+                        window.changeCartQuantity(key, -1);
+                        break;
+                    case 'increase':
+                        window.changeCartQuantity(key, 1);
+                        break;
+                }
+            });
+        });
     }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -386,6 +447,50 @@ document.addEventListener('DOMContentLoaded', () => {
     const SUPABASE_ANON_KEY = 'sb_publishable_4_-jBNZHWDD7Imp6GKkXXg_6FxxtOyP';
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const ROLE_ROUTES = {
+        admin: { url: 'admin-dashboard.html', label: '管理後台' },
+        groomer: { url: 'groomer-portal.html', label: '美容師後台' },
+        staff: { url: 'staff-ops.html', label: '員工後台' }
+    };
+    const backendEntryButton = document.getElementById('enter-backend-btn');
+    let backendEntryRequestId = 0;
+
+    async function syncBackendEntryButton(session) {
+        const requestId = ++backendEntryRequestId;
+        if (!backendEntryButton) return;
+
+        backendEntryButton.hidden = true;
+        backendEntryButton.href = '#';
+        if (!session?.user) return;
+
+        try {
+            const { data: staff, error } = await supabase
+                .from('staff_accounts')
+                .select('role, is_active')
+                .eq('id', session.user.id)
+                .maybeSingle();
+
+            if (requestId !== backendEntryRequestId) return;
+            if (error) {
+                console.error('查詢後台帳號權限失敗：', error.message);
+                return;
+            }
+
+            const route = staff?.is_active && Object.prototype.hasOwnProperty.call(ROLE_ROUTES, staff.role)
+                ? ROLE_ROUTES[staff.role]
+                : null;
+            if (!route) return;
+
+            backendEntryButton.href = route.url;
+            backendEntryButton.textContent = route.label;
+            backendEntryButton.hidden = false;
+        } catch (error) {
+            if (requestId === backendEntryRequestId) {
+                console.error('同步後台入口失敗：', error);
+            }
+        }
+    }
+
     async function checkSession() {
         try {
             const { data: { session }, error } = await supabase.auth.getSession();
@@ -394,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            await syncBackendEntryButton(session);
             if (session) {
                 currentUser = session.user;
                 await fetchAndRenderMemberData(currentUser.id, currentUser.email, { redirectIfIncomplete: true });
@@ -402,6 +508,12 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('檢查登入狀態時發生錯誤：', error);
         }
     }
+
+    supabase.auth.onAuthStateChange((_event, session) => {
+        window.setTimeout(() => {
+            syncBackendEntryButton(session);
+        }, 0);
+    });
 
     checkSession();
 
@@ -814,7 +926,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                             // 渲染歷史訂單列表
                             const itemNames = items.map(i => i.name).join('、');
-                            const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
+                            const itemCount = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+                            const safeOrderId = escapeHtmlSafe(order.order_id);
+                            const safeStatus = escapeHtmlSafe(order.status);
+                            const itemsAmount = Number(order.items_amount) || 0;
 
                             const isUnpaid = order.status === '未結帳';
                             const statusClass = isUnpaid ? 'bg-red-800 text-white' : (order.status === '已完成' ? 'bg-zera-cream text-zera-black/50' : 'bg-zera-tan text-zera-cream');
@@ -826,25 +941,35 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div class="bg-white rounded-2xl border ${isUnpaid ? 'border-red-800/40 shadow-md' : 'border-zera-tan/10'} p-5 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-all duration-300">
                                     <div class="flex-1 min-w-0 w-full">
                                         <div class="flex items-center gap-3 mb-2 flex-wrap">
-                                            <span class="font-serif text-sm font-bold tracking-wider ${isUnpaid ? 'text-red-800' : 'text-zera-black'}">#${order.order_id}</span>
-                                            <span class="text-[10px] px-2 py-0.5 rounded-sm tracking-widest ${statusClass}">${order.status}</span>
+                                            <span class="font-serif text-sm font-bold tracking-wider ${isUnpaid ? 'text-red-800' : 'text-zera-black'}">#${safeOrderId}</span>
+                                            <span class="text-[10px] px-2 py-0.5 rounded-sm tracking-widest ${statusClass}">${safeStatus}</span>
                                             ${isUnpaid ? '<span class="text-xs text-red-800 font-bold animate-pulse inline-block">請盡速完成結帳</span>' : ''}
                                         </div>
                                         <p class="text-xs text-zera-black/50 mb-1">${dateStr} 成立</p>
-                                        <p class="text-sm text-zera-black mt-2 truncate">${itemNames} 等 ${itemCount} 件商品</p>
+                                        <p class="text-sm text-zera-black mt-2 truncate">${escapeHtmlSafe(itemNames)} 等 ${itemCount} 件商品</p>
                                     </div>
                                     <div class="w-full md:w-auto flex flex-row md:flex-col items-center justify-between md:items-end gap-3 border-t md:border-t-0 border-zera-cream pt-4 md:pt-0 shrink-0">
-                                        <span class="font-serif text-lg ${isUnpaid ? 'text-red-800' : 'text-zera-black/80'}">NT$ ${order.items_amount.toLocaleString()}</span>
+                                        <span class="font-serif text-lg ${isUnpaid ? 'text-red-800' : 'text-zera-black/80'}">NT$ ${itemsAmount.toLocaleString()}</span>
                                         ${isUnpaid
-                                            ? `<button onclick="window.resumePayment('${order.order_id}', ${order.items_amount})" class="text-xs border border-red-800 bg-red-800 text-white hover:bg-white hover:text-red-800 px-6 py-2 rounded-full transition-colors font-bold tracking-widest shadow-sm">前往結帳</button>
-                                               <button onclick="window.openOrderDetails('${order.order_id}')" class="text-[10px] text-zera-black/50 hover:text-zera-black underline tracking-widest mt-1">查看詳情</button>`
-                                            : `<button onclick="window.openOrderDetails('${order.order_id}')" class="text-xs border border-zera-tan/40 text-zera-black/60 hover:bg-zera-tan hover:text-zera-cream px-5 py-1.5 rounded-full transition-colors tracking-widest">查看詳情</button>`
+                                            ? `<button type="button" data-order-action="resume-payment" data-order-id="${safeOrderId}" data-order-amount="${itemsAmount}" class="text-xs border border-red-800 bg-red-800 text-white hover:bg-white hover:text-red-800 px-6 py-2 rounded-full transition-colors font-bold tracking-widest shadow-sm">前往結帳</button>
+                                               <button type="button" data-order-action="open-details" data-order-id="${safeOrderId}" class="text-[10px] text-zera-black/50 hover:text-zera-black underline tracking-widest mt-1">查看詳情</button>`
+                                            : `<button type="button" data-order-action="open-details" data-order-id="${safeOrderId}" class="text-xs border border-zera-tan/40 text-zera-black/60 hover:bg-zera-tan hover:text-zera-cream px-5 py-1.5 rounded-full transition-colors tracking-widest">查看詳情</button>`
                                         }
                                     </div>
                                 </div>
                             `;
                         });
                         ordersContainer.innerHTML = html;
+                        ordersContainer.querySelectorAll('[data-order-action]').forEach(button => {
+                            button.addEventListener('click', () => {
+                                const orderId = button.dataset.orderId;
+                                if (button.dataset.orderAction === 'resume-payment') {
+                                    window.resumePayment(orderId, Number(button.dataset.orderAmount) || 0);
+                                } else if (button.dataset.orderAction === 'open-details') {
+                                    window.openOrderDetails(orderId);
+                                }
+                            });
+                        });
                     }
                 }
 
@@ -1312,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (items.length === 0) {
             const emptyMsg = i18nDictionary[currentLang]?.no_products_found
                 || '沒有找到符合當前篩選條件的商品，請嘗試放寬條件或清除篩選。';
-            grid.innerHTML = `<div class="col-span-2 md:col-span-4 lg:col-span-5 text-center py-12 text-zera-black/50 text-sm">${emptyMsg}</div>`;
+            grid.innerHTML = `<div class="col-span-2 md:col-span-4 lg:col-span-5 text-center py-12 text-zera-black/50 text-sm">${escapeHtmlSafe(emptyMsg)}</div>`;
             return;
         }
 
@@ -1325,14 +1450,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         grid.innerHTML = items.map((product, itemIndex) => {
             const badge = petBadgeMap[product.pet_type] || petBadgeMap.BOTH;
+            const safeName = escapeHtmlSafe(product.name);
+            const safeDesc = escapeHtmlSafe(product.desc);
+            const safeId = escapeHtmlSafe(product.id);
             const sizeBadges = product.pet_type !== 'CAT' && !product.pet_sizes.includes('ALL')
-                ? product.pet_sizes.map(size => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zera-cream text-zera-black/70">${PET_SIZE_LABELS[size] || size}</span>`).join('')
+                ? product.pet_sizes.map(size => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zera-cream text-zera-black/70">${escapeHtmlSafe(PET_SIZE_LABELS[size] || size)}</span>`).join('')
                 : '';
-            const tagBadges = product.tags.slice(0, 2).map(tag => `<span class="kamehame-ha-badge"><span class="badge-text">#${tag}</span></span>`).join('');
-            const fallbackImage = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 400%22%3E%3Crect width=%22400%22 height=%22400%22 fill=%22%23f3f4f6%22/%3E%3C/svg%3E';
+            const tagBadges = product.tags.slice(0, 2).map(tag => `<span class="kamehame-ha-badge"><span class="badge-text">#${escapeHtmlSafe(tag)}</span></span>`).join('');
+            const safeImages = product.images.map(imgUrl => sanitizeImageUrl(imgUrl, DEFAULT_PRODUCT_IMAGE));
 
-            const imageSlides = product.images.map((imgUrl, imgIndex) => `
-                <img src="${imgUrl}" alt="${product.name}" width="400" height="400" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${fallbackImage}'" onclick="openLightbox(${itemIndex}, ${imgIndex})" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
+            const imageSlides = safeImages.map((imgUrl, imgIndex) => `
+                <img src="${escapeHtmlSafe(imgUrl)}" alt="${safeName}" width="400" height="400" loading="lazy" decoding="async" data-lightbox-item="${itemIndex}" data-lightbox-img="${imgIndex}" class="flex-none w-full h-full object-cover snap-center bg-zera-cream/50 cursor-zoom-in hover:opacity-90 transition-opacity" />
             `).join('');
 
             return `
@@ -1343,22 +1471,38 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${imageSlides}
                     </div>
                     <div class="absolute bottom-2 left-0 w-full flex justify-center gap-1.5 pointer-events-none opacity-60">
-                        ${product.images.map(() => `<div class="w-1.5 h-1.5 rounded-full bg-zera-cream shadow-sm border border-zera-black/10"></div>`).join('')}
+                        ${safeImages.map(() => `<div class="w-1.5 h-1.5 rounded-full bg-zera-cream shadow-sm border border-zera-black/10"></div>`).join('')}
                     </div>
                 </div>
 
                 <div class="w-full text-left">
                     <div class="product-tags-container mb-1">${sizeBadges} ${tagBadges}</div>
-                    <h3 class="text-sm font-bold mb-1 line-clamp-1">${product.name}</h3>
-                    <p class="text-zera-black/60 text-[11px] mb-4 line-clamp-2 leading-relaxed">${product.desc}</p>
+                    <h3 class="text-sm font-bold mb-1 line-clamp-1">${safeName}</h3>
+                    <p class="text-zera-black/60 text-[11px] mb-4 line-clamp-2 leading-relaxed">${safeDesc}</p>
                 </div>
 
                 <div class="mt-auto w-full flex items-center justify-between border-t border-zera-cream pt-3.5">
                     <div class="text-zera-tan font-semibold text-sm tracking-wide">NT$ ${product.displayPrice}</div>
-                    <button onclick="openProductModal('${product.id}')" class="bg-[#C6A87C] hover:bg-[#B59567] text-white text-[11px] px-3.5 py-1.5 rounded-full transition-colors font-medium tracking-wider shadow-sm focus:outline-none">${buyText}</button>
+                    <button type="button" data-product-id="${safeId}" class="product-buy-btn bg-[#C6A87C] hover:bg-[#B59567] text-white text-[11px] px-3.5 py-1.5 rounded-full transition-colors font-medium tracking-wider shadow-sm focus:outline-none">${buyText}</button>
                 </div>
             </div>`;
         }).join('');
+
+        grid.querySelectorAll('.product-buy-btn').forEach(button => {
+            button.addEventListener('click', () => window.openProductModal(button.dataset.productId));
+        });
+
+        grid.querySelectorAll('img[data-lightbox-item]').forEach(img => {
+            img.addEventListener('click', () => {
+                window.openLightbox(Number(img.dataset.lightboxItem), Number(img.dataset.lightboxImg));
+            });
+            img.addEventListener('error', () => {
+                img.src = PRODUCT_FALLBACK_IMAGE_DATA_URL;
+            }, { once: true });
+            if (img.complete && img.naturalWidth === 0) {
+                img.src = PRODUCT_FALLBACK_IMAGE_DATA_URL;
+            }
+        });
     }
 
     // ==========================================
@@ -1410,9 +1554,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const prices = priceRaw
                     ? priceRaw.split(',').map(price => Number(price.replace(/[^\d.]/g, '')) || 0)
                     : [0];
-                const images = imagesRaw
-                    ? imagesRaw.split(',').map(url => url.trim()).filter(Boolean)
-                    : ['https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/77f7cf62609ed76a6a33339c107ab693.webp'];
+                const parsedImages = imagesRaw
+                    ? imagesRaw.split(',').map(url => sanitizeImageUrl(url)).filter(Boolean)
+                    : [];
+                const images = parsedImages.length > 0 ? parsedImages : [DEFAULT_PRODUCT_IMAGE];
                 const petSizes = petSizeRaw
                     ? petSizeRaw.split(',').map(size => size.trim()).filter(Boolean)
                     : ['ALL'];
@@ -2165,6 +2310,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // CSP 相容：以事件監聽取代 inline onclick
+    document.querySelector('[data-action="back-grooming-list"]')?.addEventListener('click', () => window.backToGroomingList());
+    document.querySelectorAll('[data-action="grooming-step"]').forEach(button => {
+        button.addEventListener('click', () => window.setGroomingStep(Number(button.dataset.step)));
+    });
+    document.querySelector('[data-action="copy-groom-bank-account"]')?.addEventListener('click', () => {
+        navigator.clipboard.writeText('1234567890123')
+            .then(() => alert('複製成功'))
+            .catch(() => alert('複製失敗，請手動選取複製'));
+    });
+
 
     // ==========================================
     // 8. 導覽列錨點點擊自動返回首頁邏輯
@@ -2311,18 +2467,27 @@ document.addEventListener('DOMContentLoaded', () => {
         if (order.status === '未結帳') statusText += ' (Pending Payment)';
         if (order.status === '處理中') statusText += ' (Paid & Processing)';
         if (order.status === '已取消') statusText += ' (Cancelled)';
-        document.getElementById('modal-detail-status').innerHTML = `Status: <span class="${order.status === '未結帳' ? 'text-red-600' : ''}">${statusText}</span>`;
+        const statusEl = document.getElementById('modal-detail-status');
+        statusEl.textContent = 'Status: ';
+        const statusSpan = document.createElement('span');
+        if (order.status === '未結帳') statusSpan.className = 'text-red-600';
+        statusSpan.textContent = statusText;
+        statusEl.appendChild(statusSpan);
 
         // 渲染商品細項（允許品名自動換行，避免撐寬手機彈窗）
         const parsedItems = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []);
         const items = Array.isArray(parsedItems) ? parsedItems : [];
         const itemsContainer = document.getElementById('modal-detail-items');
-        itemsContainer.innerHTML = items.map(item => `
+        itemsContainer.innerHTML = items.map(item => {
+            const quantity = Number(item.quantity) || 0;
+            const price = Number(item.price) || 0;
+            return `
             <div class="flex justify-between items-start gap-3 text-[11px] font-bold text-black border-b border-[rgba(16,86,82,0.1)] pb-1.5">
-                <span class="flex-1 min-w-0 break-words leading-relaxed">${item.name} <span class="text-black/50 font-normal">x${item.quantity}</span></span>
-                <span class="shrink-0">NT$ ${((Number(item.price) || 0) * (Number(item.quantity) || 0)).toLocaleString()}</span>
+                <span class="flex-1 min-w-0 break-words leading-relaxed">${escapeHtmlSafe(item.name)} <span class="text-black/50 font-normal">x${quantity}</span></span>
+                <span class="shrink-0">NT$ ${(price * quantity).toLocaleString()}</span>
             </div>
-        `).join('');
+        `;
+        }).join('');
 
         // 金額總計
         const itemsAmount = Number(order.items_amount) || 0;
@@ -2727,9 +2892,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const isBooked = groomingState.bookedSlots.some(b => b.groomer_id === g.id && b.reserved_time === slot);
                 
                 if (isBooked) {
-                    return `<button type="button" disabled class="px-2 py-1 text-[10px] rounded border border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed line-through">${slot} (已約滿)</button>`;
+                    return `<button type="button" disabled class="px-2 py-1 text-[10px] rounded border border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed line-through">${escapeHtmlSafe(slot)} (已約滿)</button>`;
                 } else {
-                    return `<button type="button" data-gid="${g.id}" data-gname="${g.name}" data-gtitle="${g.title}" data-time="${slot}" data-price="${g.price}" onclick="selectGroomerSlot('${g.id}', '${slot}', ${g.price}, this)" class="groom-slot-btn px-2 py-1 text-[10px] rounded border border-zera-tan/40 text-zera-black/70 hover:bg-zera-tan hover:text-white transition-colors tracking-wider">${slot}</button>`;
+                    return `<button type="button" data-gid="${escapeHtmlSafe(g.id)}" data-gname="${escapeHtmlSafe(g.name)}" data-gtitle="${escapeHtmlSafe(g.title)}" data-time="${escapeHtmlSafe(slot)}" data-price="${escapeHtmlSafe(g.price)}" class="groom-slot-btn px-2 py-1 text-[10px] rounded border border-zera-tan/40 text-zera-black/70 hover:bg-zera-tan hover:text-white transition-colors tracking-wider">${escapeHtmlSafe(slot)}</button>`;
                 }
             }).join('');
 
@@ -2737,13 +2902,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="groomer-card bg-zera-cream/10 border border-zera-tan/20 rounded-2xl p-5 flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-3">
-                            <h4 class="font-bold text-zera-black text-sm">${g.name}</h4>
-                            <span class="bg-zera-charcoal text-white text-[9px] px-2 py-0.5 rounded-full tracking-widest">${g.title}</span>
+                            <h4 class="font-bold text-zera-black text-sm">${escapeHtmlSafe(g.name)}</h4>
+                            <span class="bg-zera-charcoal text-white text-[9px] px-2 py-0.5 rounded-full tracking-widest">${escapeHtmlSafe(g.title)}</span>
                         </div>
-                        <p class="text-xs text-zera-black/60 leading-relaxed mb-4">${g.desc}</p>
+                        <p class="text-xs text-zera-black/60 leading-relaxed mb-4">${escapeHtmlSafe(g.desc)}</p>
                     </div>
                     <div class="border-t border-zera-tan/10 pt-3">
-                        <p class="text-xs font-bold text-zera-tan mb-2 tracking-widest">單隻服務費: NT$ ${g.price.toLocaleString()}</p>
+                        <p class="text-xs font-bold text-zera-tan mb-2 tracking-widest">單隻服務費: NT$ ${(Number(g.price) || 0).toLocaleString()}</p>
                         <p class="text-[10px] text-zera-black/50 mb-1">可預約時段 (實時更新)：</p>
                         <div class="groomer-slot-list">
                             ${slotBtns}
@@ -2752,6 +2917,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `;
         }).join('');
+
+        container.querySelectorAll('.groom-slot-btn').forEach(button => {
+            button.addEventListener('click', () => {
+                window.selectGroomerSlot(button.dataset.gid, button.dataset.time, Number(button.dataset.price) || 0, button);
+            });
+        });
     }
 
     // 選取美容師與時段的互動邏輯
@@ -3133,7 +3304,8 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     // 依 groomer_id 補齊美容師姓名與職稱 (相容舊資料)
@@ -3200,7 +3372,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="flex items-center gap-3 mb-2 flex-wrap">
                                 <span class="font-serif text-sm font-bold tracking-wider text-zera-black">#GR-${shortId}</span>
                                 <span class="text-[10px] px-2.5 py-0.5 rounded-sm tracking-widest ${statusClass}">${escapeHtml(rec.status || '處理中')}</span>
-                                <span class="text-xs text-zera-black/50">服務寵物：${rec.pet_count || 1} 隻</span>
+                                <span class="text-xs text-zera-black/50">服務寵物：${escapeHtmlSafe(rec.pet_count || 1)} 隻</span>
                             </div>
                             <p class="text-xs text-zera-black/50 mb-2">預約建立時間：${formatDateTime(rec.created_at)}</p>
                             <div class="mt-2">${slotSummaryHtml}</div>
@@ -3208,13 +3380,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="w-full md:w-auto flex flex-row md:flex-col items-center justify-between md:items-end gap-3 border-t md:border-t-0 border-zera-cream pt-4 md:pt-0 shrink-0">
                             <span class="font-serif text-lg text-zera-tan font-bold">NT$ ${totalAmount.toLocaleString()}</span>
-                            <button type="button" onclick="window.openGroomingDetail('${rec.id}')" class="text-xs border border-zera-tan/50 text-zera-tan hover:bg-zera-tan hover:text-zera-cream px-5 py-2 rounded-full transition-colors tracking-widest font-bold">
+                            <button type="button" data-grooming-detail-id="${escapeHtmlSafe(rec.id)}" class="grooming-detail-btn text-xs border border-zera-tan/50 text-zera-tan hover:bg-zera-tan hover:text-zera-cream px-5 py-2 rounded-full transition-colors tracking-widest font-bold">
                                 查看詳情
                             </button>
                         </div>
                     </div>
                 `;
             }).join('');
+
+            container.querySelectorAll('.grooming-detail-btn').forEach(button => {
+                button.addEventListener('click', () => window.openGroomingDetail(button.dataset.groomingDetailId));
+            });
         } catch (err) {
             console.error('讀取美容預約紀錄失敗:', err);
             container.innerHTML = `<p class="text-center py-8 text-red-700 text-sm">載入預約紀錄失敗：${escapeHtml(err.message)}</p>`;

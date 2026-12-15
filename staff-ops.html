@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111827">
+    <title>ZERA | 員工後台</title>
+    <link rel="stylesheet" href="style.css">
+    <style>body.auth-checking { visibility: hidden; }</style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="staff-ops.js" defer></script>
+</head>
+<body class="backend-page auth-checking" data-role="staff">
+    <div class="backend-shell">
+        <header class="backend-topbar">
+            <div>
+                <strong>ZERA 寵物 · 員工後台</strong>
+                <span id="staff-profile-badge" class="backend-profile-badge"></span>
+            </div>
+            <div class="backend-topbar-actions">
+                <a href="index.html" class="backend-tab-btn backend-link-btn">回前台</a>
+                <button type="button" id="backend-logout-btn" class="backend-tab-btn">登出</button>
+            </div>
+        </header>
+        <main class="panel-card backend-panel">
+            <h1>員工作業入口</h1>
+            <p class="backend-intro">此帳號已通過員工角色驗證。可使用的訂單、預約與顧客資料功能，須依資料庫 RLS 政策授權後再開放。</p>
+            <p id="backend-status" class="backend-status" role="status" aria-live="polite"></p>
+        </main>
+    </div>
+</body>
+</html>

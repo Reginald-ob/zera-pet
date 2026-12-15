@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111827">
+    <title>ZERA | 管理後台</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body.auth-checking { visibility: hidden; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="admin-dashboard.js" defer></script>
+</head>
+<body class="backend-page auth-checking">
+    <div class="backend-shell">
+        <header class="backend-topbar">
+            <div>
+                <strong>ZERA 寵物 · 管理後台</strong>
+                <span id="staff-profile-badge" class="backend-profile-badge"></span>
+            </div>
+            <div class="backend-topbar-actions">
+                <a href="index.html" class="backend-tab-btn backend-link-btn">回前台</a>
+                <button type="button" id="backend-logout-btn" class="backend-tab-btn">登出</button>
+            </div>
+        </header>
+
+        <nav class="backend-tabs" aria-label="管理後台功能">
+            <button type="button" class="backend-tab-btn is-active" data-tab="staff">人員權限管理</button>
+            <button type="button" class="backend-tab-btn" data-tab="finance">匯款資料</button>
+            <button type="button" class="backend-tab-btn" data-tab="grooming">美容預約</button>
+        </nav>
+
+        <main class="panel-card">
+            <section id="admin-panel-staff" class="backend-panel">
+                <div class="backend-panel-heading">
+                    <div>
+                        <h1>人員權限管理</h1>
+                        <p>僅管理已建立於 staff_accounts 的人員帳號。</p>
+                    </div>
+                    <button type="button" class="backend-tab-btn" data-refresh="staff">重新整理</button>
+                </div>
+                <div id="staff-list-container" class="backend-table-wrap" aria-live="polite">載入人員名單中...</div>
+            </section>
+
+            <section id="admin-panel-finance" class="backend-panel" hidden>
+                <div class="backend-panel-heading">
+                    <div>
+                        <h1>匯款資料</h1>
+                        <p>顯示顧客填寫匯款末五碼的訂單；請在核對銀行入帳後，依既有作業流程確認訂單。</p>
+                    </div>
+                    <button type="button" class="backend-tab-btn" data-refresh="finance">重新整理</button>
+                </div>
+                <div id="finance-list-container" class="backend-table-wrap" aria-live="polite">載入匯款資料中...</div>
+            </section>
+
+            <section id="admin-panel-grooming" class="backend-panel" hidden>
+                <div class="backend-panel-heading">
+                    <div>
+                        <h1>美容預約</h1>
+                        <p>預約資料依 grooming_reservations 現行欄位呈現。</p>
+                    </div>
+                    <button type="button" class="backend-tab-btn" data-refresh="grooming">重新整理</button>
+                </div>
+                <div id="grooming-list-container" class="backend-table-wrap" aria-live="polite">載入預約資料中...</div>
+            </section>
+        </main>
+        <p id="backend-status" class="backend-status" role="status" aria-live="polite"></p>
+    </div>
+</body>
+</html>

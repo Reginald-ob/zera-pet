@@ -3,41 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://gmoumuxmbbagjgwnevss.supabase.co wss://gmoumuxmbbagjgwnevss.supabase.co https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
     <title>ZERA | Premium Pet Lifestyle</title>
     
-    <!-- Tailwind CSS (CDN 開發版) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        zera: {
-                            black: '#0A0A09',    
-                            tan: '#4A3728',      
-                            charcoal: '#1A1714', 
-                            cream: '#E5DFD9'     
-                        }
-                    },
-                    fontFamily: {
-                        serif: ['Cinzel', 'serif'],
-                        sans: ['Noto Serif TC', 'serif']
-                    }
-                }
-            }
-        }
-    </script>
+    <!-- Tailwind CSS (本地固定版本，避免第三方 CDN 供應鏈風險) -->
+    <script src="vendor/tailwindcss-3.4.17.js"></script>
+    <script src="tailwind-config.js"></script>
     
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+TC:wght@300;400;600&display=swap" rel="stylesheet">
     
     <!-- 獨立的 CSS 檔案 -->
     <link rel="stylesheet" href="style.css">
-    <!-- Supabase JS SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase JS SDK (固定版本並驗證 SRI) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
     <!-- 您的獨立 JS 檔案 (需放在 Supabase SDK 之後) -->
     <script src="main.js"></script>
-</head>
 </head>
 <body class="bg-zera-cream text-zera-black font-sans tracking-wide relative">
 
@@ -61,6 +42,7 @@
                     <img src="https://pub-30ed009176fe4786a7b9646420668657.r2.dev/PicList2026/06/adcf35f35dd57f83967de6db35dc279e.webp" alt="ZERA Logo" width="64" height="64" class="h-12 w-12 sm:h-14 sm:w-14 md:h-16 md:w-16 shrink-0 rounded-full object-cover drop-shadow-sm">
                     <h1 class="font-serif text-xl tracking-widest hidden sm:block">ZERA</h1>
                 </div>
+                <a id="enter-backend-btn" class="backend-entry-btn" href="#" hidden>進入後台</a>
             </div>
             
             <div class="flex shrink-0 items-center gap-2 sm:gap-4">
@@ -87,7 +69,7 @@
             <a href="#latest-news" data-i18n="nav_news" class="hover:text-zera-tan transition">最新消息</a>
             <a href="#product-display" data-i18n="nav_products" class="hover:text-zera-tan transition">探索系列</a>
             <a href="#bespoke-service" data-i18n="nav_delivery" class="hover:text-zera-tan transition">大型商品預約配送</a>
-            <a href="https://line.me/R/ti/p/@117erntk" target="_blank" data-i18n="nav_training" class="hover:text-zera-tan transition">專業訓犬師預約</a>
+            <a href="https://line.me/R/ti/p/@117erntk" target="_blank" rel="noopener noreferrer" data-i18n="nav_training" class="hover:text-zera-tan transition">專業訓犬師預約</a>
             <a data-view-target="grooming-view" data-i18n="nav_grooming" class="hover:text-zera-tan transition cursor-pointer">到府寵物美容預約</a>
             <a href="#contact-us" data-i18n="nav_contact" class="hover:text-zera-tan transition">聯絡我們</a>
         </div>
@@ -98,7 +80,7 @@
         <a href="#latest-news" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">最新消息</a>
         <a href="#product-display" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">探索系列</a>
         <a href="#bespoke-service" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">預約配送</a>
-        <a href="https://line.me/R/ti/p/@117erntk" target="_blank" data-i18n="nav_training" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">專業訓犬師預約</a>
+        <a href="https://line.me/R/ti/p/@117erntk" target="_blank" rel="noopener noreferrer" data-i18n="nav_training" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">專業訓犬師預約</a>
         <!-- 將 href="#" 改為 cursor-pointer，避免觸發 hash 錨點跳轉 -->
         <a data-view-target="grooming-view" data-action="close-mobile-menu" class="block w-full text-left py-2 border-b border-zera-tan/20">到府寵物美容預約</a>
         <button data-view-target="member-view" data-action="close-mobile-menu" class="block w-full text-center py-2 bg-zera-tan rounded-full mt-4">會員中心</button>
@@ -203,7 +185,7 @@
                     ZERA 提供之部分商品，因體積重量超出一般快遞限制，或商品性質須經由冷鏈運輸、裝釘木架加強包裝等特殊服務，請聯繫客服為您安排專屬物流，為您爭取最划算運費。
                 </p>
                 <div>
-                    <a href="https://line.me/R/ti/p/@117erntk" target="_blank" data-i18n="btn_bespoke_reserve" class="inline-block font-serif text-xs tracking-widest border border-zera-tan bg-zera-tan text-zera-cream px-8 py-3 rounded-full hover:bg-transparent hover:text-zera-tan transition">前往諮詢預約</a>
+                    <a href="https://line.me/R/ti/p/@117erntk" target="_blank" rel="noopener noreferrer" data-i18n="btn_bespoke_reserve" class="inline-block font-serif text-xs tracking-widest border border-zera-tan bg-zera-tan text-zera-cream px-8 py-3 rounded-full hover:bg-transparent hover:text-zera-tan transition">前往諮詢預約</a>
                 </div>
             </section>
         </div>
@@ -416,7 +398,7 @@
                                 會員權益
                             </button>
                             <div class="pt-4 mt-4 border-t border-zera-tan/10">
-                                <a href="https://line.me/R/ti/p/@117erntk" target="_blank" class="w-full flex items-center justify-between px-4 py-3 text-sm tracking-wide text-zera-black/60 hover:text-zera-tan hover:bg-zera-cream/30 transition-colors">
+                                <a href="https://line.me/R/ti/p/@117erntk" target="_blank" rel="noopener noreferrer" class="w-full flex items-center justify-between px-4 py-3 text-sm tracking-wide text-zera-black/60 hover:text-zera-tan hover:bg-zera-cream/30 transition-colors">
                                     專屬客服聯繫
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                                 </a>
@@ -458,7 +440,7 @@
                         <!-- 子視圖 B：單筆預約完整詳情頁 (點擊查看詳情後跳轉顯示) -->
                         <div id="member-grooming-detail-view" class="hidden animate-fade-in">
                             <div class="flex flex-wrap justify-between items-center gap-3 mb-6 border-b border-zera-tan/20 pb-4">
-                                <button type="button" onclick="window.backToGroomingList()" class="inline-flex items-center gap-2 text-xs font-bold tracking-widest text-zera-tan hover:text-zera-black transition-colors">
+                                <button type="button" data-action="back-grooming-list" class="inline-flex items-center gap-2 text-xs font-bold tracking-widest text-zera-tan hover:text-zera-black transition-colors">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                                     返回美容預約紀錄
                                 </button>
@@ -1088,7 +1070,7 @@
                     <div id="groom-step-2" class="hidden animate-fade-in">
                         <div class="flex justify-between items-center mb-6 border-b border-zera-tan/10 pb-4">
                             <h3 class="font-serif text-lg tracking-widest uppercase">Select Professional Groomer</h3>
-                            <button type="button" onclick="window.setGroomingStep(1)" class="text-xs text-zera-black/50 hover:text-zera-tan underline">返回上一步</button>
+                            <button type="button" data-action="grooming-step" data-step="1" class="text-xs text-zera-black/50 hover:text-zera-tan underline">返回上一步</button>
                         </div>
                         
                         <!-- 動態渲染美容師卡片 -->
@@ -1105,7 +1087,7 @@
                     <div id="groom-step-3" class="hidden animate-fade-in">
                         <div class="flex justify-between items-center mb-6 border-b border-zera-tan/10 pb-4">
                             <h3 class="font-serif text-lg tracking-widest uppercase">Payment & Confirmation</h3>
-                            <button type="button" onclick="window.setGroomingStep(2)" class="text-xs text-zera-black/50 hover:text-zera-tan underline">重新選擇時段</button>
+                            <button type="button" data-action="grooming-step" data-step="2" class="text-xs text-zera-black/50 hover:text-zera-tan underline">重新選擇時段</button>
                         </div>
 
                         <div class="bg-zera-cream/20 p-6 rounded-2xl border border-zera-tan/20 mb-8">
@@ -1130,7 +1112,7 @@
                                     <span>匯款帳號</span>
                                     <div class="flex items-center gap-2">
                                         <span id="groom-bank-account-text" class="font-serif font-bold text-lg tracking-wider text-zera-tan">1234-567-890123</span>
-                                        <button type="button" onclick="navigator.clipboard.writeText('1234567890123'); alert('複製成功');" class="bg-zera-tan/10 hover:bg-zera-tan hover:text-white text-zera-tan px-3 py-1 rounded text-xs transition-colors font-bold tracking-widest">複製</button>
+                                        <button type="button" data-action="copy-groom-bank-account" class="bg-zera-tan/10 hover:bg-zera-tan hover:text-white text-zera-tan px-3 py-1 rounded text-xs transition-colors font-bold tracking-widest">複製</button>
                                     </div>
                                 </div>
                             </div>
