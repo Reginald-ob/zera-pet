@@ -90,6 +90,55 @@ async function loadStaffAccounts() {
     setBackendStatus(`已載入 ${(data || []).length} 筆人員資料。`);
 }
 
+const roleSelect = document.getElementById('staff-role-select');
+const groomerCodeInput = document.getElementById('groomer-code-input');
+
+roleSelect?.addEventListener('change', () => {
+    const isGroomer = roleSelect.value === 'groomer';
+    groomerCodeInput.style.display = isGroomer ? 'block' : 'none';
+    groomerCodeInput.required = isGroomer;
+    if (!isGroomer) groomerCodeInput.value = '';
+});
+roleSelect?.dispatchEvent(new Event('change'));
+
+document.getElementById('assign-staff-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitBtn = document.getElementById('assign-submit-btn');
+    const feedback = document.getElementById('assign-feedback-msg');
+
+    submitBtn.disabled = true;
+    feedback.style.color = '#374151';
+    feedback.textContent = '權限寫入中...';
+
+    try {
+        const { error } = await adminSupabase.rpc('admin_assign_staff_by_email', {
+            p_email: document.getElementById('staff-email-input').value.trim(),
+            p_display_name: document.getElementById('staff-name-input').value.trim(),
+            p_role: roleSelect.value,
+            p_groomer_code: groomerCodeInput.value.trim()
+        });
+
+        if (error) {
+            feedback.style.color = '#b91c1c';
+            feedback.textContent = `開通失敗：${error.message}`;
+            return;
+        }
+
+        feedback.style.color = '#047857';
+        feedback.textContent = '權限已成功開通！該帳號重新登入前台即可進入對應後台。';
+        form.reset();
+        roleSelect.dispatchEvent(new Event('change'));
+        await loadStaffAccounts();
+    } catch (error) {
+        console.error('開通人員後台權限失敗：', error);
+        feedback.style.color = '#b91c1c';
+        feedback.textContent = `開通失敗：${error.message || '發生非預期錯誤，請稍後再試。'}`;
+    } finally {
+        submitBtn.disabled = false;
+    }
+});
+
 async function loadRemittanceOrders() {
     const container = document.getElementById('finance-list-container');
     container.textContent = '載入匯款資料中...';

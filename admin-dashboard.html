@@ -32,7 +32,7 @@
             <button type="button" class="backend-tab-btn" data-tab="grooming">美容預約</button>
         </nav>
 
-        <main class="panel-card">
+        <main id="admin-main-content" class="panel-card">
             <section id="admin-panel-staff" class="backend-panel">
                 <div class="backend-panel-heading">
                     <div>
@@ -41,6 +41,27 @@
                     </div>
                     <button type="button" class="backend-tab-btn" data-refresh="staff">重新整理</button>
                 </div>
+                <form id="assign-staff-form" style="display:grid;gap:12px;margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid #e5e7eb;">
+                    <h3 style="margin:0;font-size:16px;">開通／更新人員後台權限</h3>
+
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                        <input type="email" id="staff-email-input" placeholder="已於前台註冊的 Email" autocomplete="email" required style="min-height:44px;padding:0 12px;border:1.5px solid #d1d5db;border-radius:8px;font-size:16px;">
+                        <input type="text" id="staff-name-input" placeholder="顯示名稱（例：美容師小筑）" required style="min-height:44px;padding:0 12px;border:1.5px solid #d1d5db;border-radius:8px;font-size:16px;">
+
+                        <select id="staff-role-select" required style="min-height:44px;padding:0 12px;border:1.5px solid #d1d5db;border-radius:8px;font-size:16px;">
+                            <option value="groomer">美容師（groomer-portal）</option>
+                            <option value="staff">一般員工（staff-ops）</option>
+                            <option value="admin">管理員（admin-dashboard）</option>
+                        </select>
+
+                        <input type="text" id="groomer-code-input" placeholder="美容師代碼（例：g01，僅美容師必填）" required style="min-height:44px;padding:0 12px;border:1.5px solid #d1d5db;border-radius:8px;font-size:16px;">
+                    </div>
+
+                    <button type="submit" id="assign-submit-btn" class="backend-tab-btn is-active" style="justify-self:start;">
+                        確認開通權限
+                    </button>
+                    <div id="assign-feedback-msg" style="font-size:13px;font-weight:600;" role="status" aria-live="polite"></div>
+                </form>
                 <div id="staff-list-container" class="backend-table-wrap" aria-live="polite">載入人員名單中...</div>
             </section>
 
