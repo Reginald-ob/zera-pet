@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZERA 寵物｜即時庫存系統</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body.auth-checking { visibility: hidden; }
+    body { background: #f3f4f6; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; }
+    .inv-shell { max-width: 1280px; margin: 0 auto; padding: 16px; }
+
+    /* 頂部列 */
+    .inv-topbar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 12px; padding: 14px 18px; background: #111827; color: #fff; border-radius: 12px;
+    }
+    .topbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .topbar-btn {
+      min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.1); color: #fff; font-size: 13px; font-weight: 600;
+      text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap;
+    }
+    .topbar-btn.cta-offline {
+      background: #f59e0b; border-color: #f59e0b; color: #111827; font-weight: 800;
+    }
+
+    /* 盤點基準時間列 */
+    .baseline-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      margin: 14px 0 0; padding: 10px 16px; background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 10px; font-size: 13px; color: #1e3a8a;
+    }
+
+    /* 子頁面切換 */
+    .inv-tabs { display: flex; gap: 8px; overflow-x: auto; margin: 16px 0; }
+    .inv-tab-btn {
+      min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1.5px solid #d1d5db;
+      background: #fff; color: #374151; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer;
+    }
+    .inv-tab-btn.is-active { background: #111827; color: #fff; border-color: #111827; }
+
+    /* KPI 卡片列 */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px;
+    }
+    .kpi-label { font-size: 12px; color: #6b7280; font-weight: 600; }
+    .kpi-value { font-size: 22px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-value.is-red { color: #b91c1c; }
+    .kpi-value.is-orange { color: #c2410c; }
+    .kpi-value.is-amber { color: #b45309; }
+    .kpi-value.is-green { color: #047857; }
+    .kpi-value.is-blue { color: #1d4ed8; }
+
+    /* 面板與篩選列 */
+    .panel-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; }
+    .filter-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
+      padding: 12px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 14px;
+    }
+    .filter-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #374151; }
+    .filter-field input, .filter-field select {
+      min-height: 38px; padding: 4px 10px; border: 1.5px solid #d1d5db; border-radius: 8px;
+      font-size: 14px; background: #fff; box-sizing: border-box;
+    }
+
+    /* 警示篩選標籤 */
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .alert-filter-chip {
+      min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid #d1d5db;
+      background: #fff; color: #374151; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .alert-filter-chip.is-active { background: #111827; color: #fff; border-color: #111827; }
+
+    /* 資料表格 */
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px; }
+    .inv-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 920px; }
+    .inv-table th {
+      background: #f9fafb; text-align: left; padding: 11px 12px; font-weight: 700;
+      color: #374151; border-bottom: 1px solid #e5e7eb; white-space: nowrap;
+    }
+    .inv-table td { padding: 11px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+
+    /* 徽章 */
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .b-online { background: #dbeafe; color: #1e40af; }
+    .b-offline { background: #fef3c7; color: #92400e; }
+    .b-restock { background: #dcfce7; color: #166534; }
+    .b-active { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .b-cancelled { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+    .lvl-oos { background: #fee2e2; color: #991b1b; }
+    .lvl-critical { background: #ffedd5; color: #9a3412; }
+    .lvl-low { background: #fef3c7; color: #92400e; }
+    .lvl-ok { background: #d1fae5; color: #065f46; }
+    .lvl-mismatch { background: #dbeafe; color: #1e40af; }
+
+    .spec-pill-list { display: flex; flex-wrap: wrap; gap: 4px; max-width: 280px; }
+    .spec-pill {
+      font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #f3f4f6; color: #1f2937;
+      border: 1px solid #e5e7eb; white-space: nowrap;
+    }
+    .spec-pill.is-zero { background: #fee2e2; color: #991b1b; border-color: #fca5a5; font-weight: 700; }
+    .spec-pill.is-low { background: #fef3c7; color: #92400e; border-color: #fcd34d; font-weight: 700; }
+
+    .sop-list { margin: 0; padding-left: 16px; line-height: 1.5; color: #374151; }
+
+    /* 通用按鈕 */
+    .btn-solid { min-height: 40px; padding: 0 16px; border: none; border-radius: 8px; background: #111827; color: #fff; font-weight: 700; cursor: pointer; }
+    .btn-outline { min-height: 36px; padding: 0 12px; border: 1.5px solid #d1d5db; border-radius: 8px; background: #fff; color: #111827; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-danger-outline { min-height: 32px; padding: 0 10px; border: 1px solid #ef4444; border-radius: 6px; background: #fff; color: #b91c1c; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+
+    /* 業務線下叫貨 Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 1500; background: rgba(17,24,39,0.6);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-box {
+      width: 100%; max-width: 520px; max-height: 90dvh; background: #fff; border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e5e7eb; }
+    .modal-body { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 18px; border-top: 1px solid #e5e7eb; }
+    .field-stack { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: #374151; }
+    .field-stack input, .field-stack select, .field-stack textarea {
+      min-height: 42px; padding: 8px 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box;
+    }
+    .stock-hint-box { font-size: 12px; padding: 8px 10px; border-radius: 8px; background: #f3f4f6; color: #374151; }
+  </style>
+</head>
+<body class="auth-checking">
+  <div class="inv-shell">
+    <header class="inv-topbar">
+      <div>
+        <strong>ZERA 寵物 · 即時庫存系統</strong>
+        <span id="staff-profile-badge" style="margin-left:8px;font-size:13px;opacity:0.85;"></span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="open-offline-modal-btn" class="topbar-btn cta-offline">＋ 業務線下叫貨</button>
+        <button type="button" id="refresh-all-btn" class="topbar-btn">重新同步</button>
+        <a href="admin-dashboard.html" class="topbar-btn">回管理後台</a>
+        <button type="button" id="backend-logout-btn" class="topbar-btn">登出</button>
+      </div>
+    </header>
+
+    <!-- 盤點基準時間防呆列 -->
+    <div class="baseline-bar">
+      <div>
+        <strong>盤點扣庫基準時間：</strong>
+        <span id="baseline-time-display">讀取中...</span>
+        <span style="margin-left:6px;opacity:0.85;">（即時庫存僅扣除基準時間後的有效銷售／叫貨）</span>
+      </div>
+      <button type="button" id="reset-baseline-btn" class="btn-outline" style="border-color:#2563eb;color:#1e40af;">
+        以現在重設盤點基準
+      </button>
+    </div>
+
+    <!-- 兩大子頁面切換 -->
+    <nav class="inv-tabs">
+      <button type="button" class="inv-tab-btn is-active" data-subtab="ledger">
+        業務叫貨與網站銷售總表
+      </button>
+      <button type="button" class="inv-tab-btn" data-subtab="alerts">
+        產品盤點對照與營運警示
+      </button>
+    </nav>
+
+    <!-- 子頁面 1：業務叫貨與網站銷售總表 -->
+    <section id="subtab-panel-ledger" class="panel-card">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">篩選內網站銷售（有效）</div>
+          <div id="kpi-online-sold" class="kpi-value is-blue">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">篩選內業務叫貨（有效）</div>
+          <div id="kpi-offline-sold" class="kpi-value is-amber">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">篩選內取消回補件數</div>
+          <div id="kpi-restored" class="kpi-value is-green">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">淨消耗件數</div>
+          <div id="kpi-net-out" class="kpi-value">0</div>
+        </div>
+      </div>
+
+      <div class="filter-grid">
+        <label class="filter-field">
+          <span>起始日期</span>
+          <input type="date" id="flt-date-from" />
+        </label>
+        <label class="filter-field">
+          <span>結束日期</span>
+          <input type="date" id="flt-date-to" />
+        </label>
+        <label class="filter-field">
+          <span>來源類型</span>
+          <select id="flt-type">
+            <option value="all">全部類型</option>
+            <option value="online_sale">網站銷售訂單</option>
+            <option value="offline_order">業務線下叫貨</option>
+            <option value="cancel_restock">取消自動回補</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>紀錄狀態</span>
+          <select id="flt-status">
+            <option value="all">全部狀態</option>
+            <option value="active">有效扣庫</option>
+            <option value="cancelled_restored">已取消回補</option>
+            <option value="amended_replaced">明細異動沖銷</option>
+            <option value="restored">回補沖銷列</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>業務窗口</span>
+          <select id="flt-rep">
+            <option value="all">全部人員</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>關鍵字（單號/SKU/品名/規格）</span>
+          <input type="text" id="flt-keyword" placeholder="輸入關鍵字篩選..." />
+        </label>
+        <div class="filter-field" style="justify-content:flex-end;">
+          <button type="button" id="flt-reset-btn" class="btn-outline" style="min-height:38px;">清除篩選</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="inv-table">
+          <thead>
+            <tr>
+              <th>異動時間</th>
+              <th>來源類型</th>
+              <th>單號</th>
+              <th>SKU / 品名</th>
+              <th>規格 (Spec)</th>
+              <th>異動數量</th>
+              <th>狀態</th>
+              <th>業務 / 備註</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-tbody">
+            <tr><td colspan="9">載入庫存異動紀錄中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 子頁面 2：Google Sheet 產品盤點對照與營運警示 -->
+    <section id="subtab-panel-alerts" class="panel-card" hidden>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">🔴 缺貨／超賣（≤ 0）</div>
+          <div id="alert-cnt-oos" class="kpi-value is-red">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">🟠 嚴重告急（1–3）</div>
+          <div id="alert-cnt-crit" class="kpi-value is-orange">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">🟡 低庫存預警（4–10）</div>
+          <div id="alert-cnt-low" class="kpi-value is-amber">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">🔵 盤點待補／備註異常</div>
+          <div id="alert-cnt-mismatch" class="kpi-value is-blue">0</div>
+        </div>
+      </div>
+
+      <div class="chip-row">
+        <button type="button" class="alert-filter-chip is-active" data-level="all">全部商品</button>
+        <button type="button" class="alert-filter-chip" data-level="action_needed">僅看需處理警示</button>
+        <button type="button" class="alert-filter-chip" data-level="oos">🔴 缺貨／超賣</button>
+        <button type="button" class="alert-filter-chip" data-level="critical">🟠 嚴重告急</button>
+        <button type="button" class="alert-filter-chip" data-level="low">🟡 低庫存預警</button>
+        <button type="button" class="alert-filter-chip" data-level="mismatch">🔵 盤點待補／異常</button>
+        <button type="button" class="alert-filter-chip" data-level="ok">🟢 健康</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="inv-table">
+          <thead>
+            <tr>
+              <th>SKU / 商品名稱</th>
+              <th>Sheet 盤點量</th>
+              <th>Spec 庫存備註與推算剩餘</th>
+              <th>基準後<br>網站銷售</th>
+              <th>基準後<br>業務叫貨</th>
+              <th>系統即時<br>可用庫存</th>
+              <th>警示等級</th>
+              <th>營運端應執行動作（SOP）</th>
+            </tr>
+          </thead>
+          <tbody id="alerts-tbody">
+            <tr><td colspan="8">讀取 Google Sheet 與庫存對照中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- 業務線下叫貨獨立彈窗 -->
+  <div id="offline-order-modal" class="modal-backdrop" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="offline-modal-title">
+      <div class="modal-head">
+        <strong id="offline-modal-title" style="font-size:16px;">登記業務線下叫貨</strong>
+        <button type="button" id="off-close-btn" class="btn-outline">✕</button>
+      </div>
+      <form id="offline-order-form" class="modal-body">
+        <label class="field-stack">
+          <span>選擇商品（同步自 Google Sheet）</span>
+          <select id="off-sku-select" required>
+            <option value="">請選擇商品...</option>
+          </select>
+        </label>
+
+        <div id="off-stock-hint" class="stock-hint-box">選擇商品後將顯示目前盤點量與各 Spec 剩餘數。</div>
+
+        <label class="field-stack">
+          <span>規格（Spec）</span>
+          <input type="text" id="off-spec-input" list="off-spec-datalist" placeholder="選擇或輸入規格（預設：單一規格）" required />
+          <datalist id="off-spec-datalist"></datalist>
+        </label>
+
+        <label class="field-stack">
+          <span>叫貨數量</span>
+          <input type="number" id="off-qty" min="1" value="1" required />
+        </label>
+
+        <label class="field-stack">
+          <span>負責業務／經辦人員</span>
+          <input type="text" id="off-rep" placeholder="例：王小明 / 業務A" required />
+        </label>
+
+        <label class="field-stack">
+          <span>客戶名稱／叫貨備註</span>
+          <textarea id="off-note" rows="2" placeholder="例：寵物展線下客戶、自取或寄送說明"></textarea>
+        </label>
+      </form>
+      <div class="modal-foot">
+        <button type="button" id="off-cancel-btn" class="btn-outline">取消</button>
+        <button type="submit" form="offline-order-form" id="off-submit-btn" class="btn-solid">確認扣庫並建立叫貨單</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth-guard.js"></script>
+  <script src="admin-inventory.js"></script>
+</body>
+</html>
