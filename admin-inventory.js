@@ -4,15 +4,20 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ================= Google Sheet 資料來源與表頭設定 ================= */
 const SHEET_CONFIG = {
-  // mode: 'csv'（Google Sheet 發布成 CSV 的公開連結）或 'json'（既有 API 回傳商品陣列）
-  mode: 'csv',
+  // 'apps_script'：https://script.google.com/macros/s/.../exec（回傳 JSON）
+  // 'csv'：Google Sheet 發布成 CSV 的公開連結
+  mode: 'apps_script',
   url: 'https://script.google.com/macros/s/AKfycbzVSFUDfgg2bLukXF-rSHlnhg_jX3UkmejTnoFM3WsV_ETot6wuEFsWcpy9oFX9ggI3RQ/exec',
 
-  // 對應 Google Sheet 表頭名稱（可依實際名稱增減別名）
+  // 指定優先讀取的工作表名稱（工作表1）
+  sheetNameCandidates: ['工作表1', 'Sheet1', 'sheet1'],
+
+  // 對應工作表1表頭名稱（優先匹配精確欄位 name / spec / pet_size）
   cols: {
-    sku: ['SKU', 'sku', '商品編號', '貨號'],
-    name: ['商品名稱', 'name', '品名', 'title'],
-    specs: ['規格', 'specs', 'spec', '顏色尺寸'],
+    sku: ['sku', 'SKU', '商品編號', '貨號'],
+    name: ['name', 'Name', '商品名稱', '品名', 'title'],
+    spec: ['spec', 'Spec', 'specs', '規格', '顏色'],
+    petSize: ['pet_size', 'petSize', 'size', '尺寸', '體型尺寸'],
     countedStock: ['盤點庫存量', '盤點庫存', '實際盤點庫存', 'stock_count'],
     specStockNotes: ['spec庫存備註', '每種spec的數量', '規格庫存備註', 'spec_stock_notes']
   },
@@ -44,6 +49,9 @@ let allMovements = [];
 let sheetProducts = [];
 let computedAlertRows = [];
 let activeAlertFilter = 'all';
+
+// 線下叫貨暫存列
+let offlineDraftItems = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
   currentStaff = await ZeraAuthGuard.protectPage(sb, 'admin');
@@ -119,54 +127,150 @@ async function loadMovements() {
 }
 
 async function loadSheetProducts() {
-  const tbody = document.getElementById('alerts-tbody');
-  if (!SHEET_CONFIG.url || SHEET_CONFIG.url.includes('YOUR_GOOGLE_SHEET')) {
+  const alertsTbody = document.getElementById('alerts-tbody');
+  const productSelect = document.getElementById('off-product-select');
+
+  if (!SHEET_CONFIG.url || SHEET_CONFIG.url.includes('YOUR_DEPLOY_ID')) {
     sheetProducts = [];
-    tbody.innerHTML = '<tr><td colspan="8">請先於 admin-inventory.js 填入 SHEET_CONFIG.url（Google Sheet CSV 或 JSON 連結）。</td></tr>';
+    alertsTbody.innerHTML = '<tr><td colspan="8">請先於 admin-inventory.js 填入 Apps Script 部署網址 SHEET_CONFIG.url。</td></tr>';
+    if (productSelect) productSelect.innerHTML = '<option value="">尚未設定 Google Sheet 網址</option>';
     return;
   }
 
-  const res = await fetch(`${SHEET_CONFIG.url}${SHEET_CONFIG.url.includes('?') ? '&' : '?'}_ts=${Date.now()}`);
+  // 不可加自訂 headers（例如 Content-Type），否則 Apps Script GET 會被 CORS preflight 攔截
+  const sep = SHEET_CONFIG.url.includes('?') ? '&' : '?';
+  const res = await fetch(`${SHEET_CONFIG.url}${sep}_ts=${Date.now()}`, {
+    method: 'GET',
+    redirect: 'follow'
+  });
+
   if (!res.ok) throw new Error(`讀取 Google Sheet 失敗（HTTP ${res.status}）`);
 
   let rawRows = [];
-  if (SHEET_CONFIG.mode === 'csv') {
-    const csvText = await res.text();
-    rawRows = parseCsvToObjects(csvText);
+  const rawText = await res.text();
+
+  if (SHEET_CONFIG.mode === 'csv' && !rawText.trim().startsWith('{') && !rawText.trim().startsWith('[')) {
+    rawRows = parseCsvToObjects(rawText);
   } else {
-    const json = await res.json();
-    rawRows = Array.isArray(json) ? json : (json.products || json.data || []);
+    let payload;
+    try {
+      payload = JSON.parse(rawText);
+    } catch {
+      console.error('[ZERA Sheet Non-JSON Response]', rawText.slice(0, 300));
+      throw new Error('Apps Script 回傳非 JSON 格式，請確認部署權限是否設為「所有人」。');
+    }
+    console.log('[ZERA Sheet Raw]', payload);
+    rawRows = extractSheet1Rows(payload);
   }
 
-  sheetProducts = rawRows
-    .map((row) => {
-      const name = pickField(row, SHEET_CONFIG.cols.name).trim();
-      const sku = pickField(row, SHEET_CONFIG.cols.sku).trim() || name;
-      if (!name) return null;
+  if (!rawRows.length) {
+    console.warn('[ZERA Sheet Empty] 找不到工作表1資料列，請檢視上方 [ZERA Sheet Raw] 結構');
+  }
 
-      const rawCount = pickField(row, SHEET_CONFIG.cols.countedStock).trim();
-      const hasCount = rawCount !== '' && !Number.isNaN(Number(rawCount));
-      const rawSpecNote = pickField(row, SHEET_CONFIG.cols.specStockNotes).trim();
+  // 依商品 name 聚合：同時支援「單列逗號分隔」與「多列同品名不同規格/尺寸」兩種 Sheet 寫法
+  const productMap = new Map();
+
+  rawRows.forEach((row) => {
+    const name = pickField(row, SHEET_CONFIG.cols.name).trim();
+    if (!name) return;
+
+    const sku = pickField(row, SHEET_CONFIG.cols.sku).trim() || name;
+    const rawSpecs = splitMultiValues(pickField(row, SHEET_CONFIG.cols.spec));
+    const rawSizes = splitMultiValues(pickField(row, SHEET_CONFIG.cols.petSize));
+    const rawCount = pickField(row, SHEET_CONFIG.cols.countedStock).trim();
+    const hasCount = rawCount !== '' && !Number.isNaN(Number(rawCount));
+    const rawSpecNote = pickField(row, SHEET_CONFIG.cols.specStockNotes).trim();
+
+    if (!productMap.has(name)) {
       const parsedSpec = parseSpecStockNotes(rawSpecNote);
-
-      const fallbackSpecs = pickField(row, SHEET_CONFIG.cols.specs)
-        .split(/[,，]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      return {
+      productMap.set(name, {
         sku,
         name,
+        specSet: new Set(rawSpecs),
+        sizeSet: new Set(rawSizes),
+        variantSkuRows: [{ sku, specs: rawSpecs, sizes: rawSizes }],
         hasCount,
         countedQty: hasCount ? parseInt(rawCount, 10) : null,
         rawSpecNote,
         specEntries: parsedSpec.entries,
-        specUnparsed: parsedSpec.unparsed,
-        specOptions: parsedSpec.entries.length
-          ? parsedSpec.entries.map((e) => e.spec)
-          : (fallbackSpecs.length ? fallbackSpecs : ['單一規格'])
-      };
-    })
+        specUnparsed: parsedSpec.unparsed
+      });
+    } else {
+      const existing = productMap.get(name);
+      rawSpecs.forEach((s) => existing.specSet.add(s));
+      rawSizes.forEach((z) => existing.sizeSet.add(z));
+      existing.variantSkuRows.push({ sku, specs: rawSpecs, sizes: rawSizes });
+      if (!existing.hasCount && hasCount) {
+        existing.hasCount = true;
+        existing.countedQty = parseInt(rawCount, 10);
+      }
+      if (!existing.rawSpecNote && rawSpecNote) {
+        const parsedSpec = parseSpecStockNotes(rawSpecNote);
+        existing.rawSpecNote = rawSpecNote;
+        existing.specEntries = parsedSpec.entries;
+        existing.specUnparsed = parsedSpec.unparsed;
+      }
+    }
+  });
+
+  sheetProducts = Array.from(productMap.values()).map((p) => {
+    const specList = Array.from(p.specSet);
+    const petSizeList = Array.from(p.sizeSet);
+    return {
+      sku: p.sku,
+      name: p.name,
+      specList: specList.length ? specList : ['單一規格'],
+      petSizeList: petSizeList.length ? petSizeList : ['不限尺寸'],
+      variantSkuRows: p.variantSkuRows,
+      hasCount: p.hasCount,
+      countedQty: p.countedQty,
+      rawSpecNote: p.rawSpecNote,
+      specEntries: p.specEntries,
+      specUnparsed: p.specUnparsed
+    };
+  });
+}
+
+// 自動解包 Apps Script 可能回傳的各種 JSON 結構並優先取「工作表1」
+function extractSheet1Rows(payload) {
+  const normalizeRows = (candidate) => {
+    if (!Array.isArray(candidate) || !candidate.length) return [];
+    // 若為二維陣列 [["name","spec","pet_size"], [...]]，自動轉為物件陣列
+    if (Array.isArray(candidate[0])) {
+      const headers = candidate[0].map((h) => String(h ?? '').replace(/^\uFEFF/, '').trim());
+      return candidate.slice(1).map((cols) => {
+        const obj = {};
+        headers.forEach((h, i) => { obj[h] = cols[i] ?? ''; });
+        return obj;
+      });
+    }
+    return candidate.filter((item) => item && typeof item === 'object');
+  };
+
+  if (Array.isArray(payload)) return normalizeRows(payload);
+  if (!payload || typeof payload !== 'object') return [];
+
+  // 1. 優先尋找明確命名為「工作表1」或「Sheet1」的鍵
+  for (const key of SHEET_CONFIG.sheetNameCandidates) {
+    if (Array.isArray(payload[key])) return normalizeRows(payload[key]);
+    if (payload.sheets && Array.isArray(payload.sheets[key])) return normalizeRows(payload.sheets[key]);
+  }
+
+  // 2. 常見 API 包裝鍵
+  const wrapperKeys = ['products', 'data', 'items', 'rows', 'records', 'result', 'sheet1'];
+  for (const key of wrapperKeys) {
+    if (Array.isArray(payload[key])) return normalizeRows(payload[key]);
+  }
+
+  // 3. Fallback：取第一個陣列屬性
+  const firstArr = Object.values(payload).find((v) => Array.isArray(v));
+  return normalizeRows(firstArr || []);
+}
+
+function splitMultiValues(raw) {
+  return String(raw ?? '')
+    .split(/[,，、;；/\n|]+/)
+    .map((s) => s.trim())
     .filter(Boolean);
 }
 
@@ -480,85 +584,252 @@ function renderAlertTableRows() {
 }
 
 /* ================= 用途 1：業務線下叫貨彈窗 ================= */
+function populateOfflineProductSelect() {
+  const sel = document.getElementById('off-product-select');
+  if (!sel) return;
+
+  if (!sheetProducts.length) {
+    sel.innerHTML = '<option value="">未讀取到商品（請檢查工作表1 name 欄位）</option>';
+    return;
+  }
+
+  sel.innerHTML = '<option value="">請選擇商品（工作表1 name）...</option>' +
+    sheetProducts.map((p) => (
+      `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`
+    )).join('');
+}
+
 function initOfflineOrderModal() {
   const modal = document.getElementById('offline-order-modal');
   const openBtn = document.getElementById('open-offline-modal-btn');
-  const skuSelect = document.getElementById('off-sku-select');
+  const productSelect = document.getElementById('off-product-select');
+  const specSelect = document.getElementById('off-spec-select');
+  const sizeSelect = document.getElementById('off-size-select');
+  const qtyInput = document.getElementById('off-qty');
+  const hintBox = document.getElementById('off-stock-hint');
+  const draftListEl = document.getElementById('off-draft-list');
+  const submitBtn = document.getElementById('off-submit-btn');
 
   openBtn.addEventListener('click', () => {
+    renderOfflineDraftList();
     modal.hidden = false;
   });
 
-  const closeModal = () => { modal.hidden = true; };
-  document.getElementById('off-close-btn').addEventListener('click', closeModal);
-  document.getElementById('off-cancel-btn').addEventListener('click', closeModal);
+  // 關閉／取消防呆：暫存列有資料時必須二次確認
+  const attemptCloseModal = () => {
+    if (offlineDraftItems.length > 0) {
+      const ok = confirm(`暫存列尚有 ${offlineDraftItems.length} 項未送出資料，確定要取消並清空暫存列嗎？`);
+      if (!ok) return;
+      offlineDraftItems = [];
+      renderOfflineDraftList();
+    }
+    resetOfflineEntryInputs();
+    modal.hidden = true;
+  };
 
-  skuSelect.addEventListener('change', () => {
-    const prod = sheetProducts.find((p) => p.sku === skuSelect.value);
-    const datalist = document.getElementById('off-spec-datalist');
-    const specInput = document.getElementById('off-spec-input');
-    const hintBox = document.getElementById('off-stock-hint');
+  document.getElementById('off-close-btn').addEventListener('click', attemptCloseModal);
+  document.getElementById('off-cancel-btn').addEventListener('click', attemptCloseModal);
 
+  // 選擇商品 → 連動填入該商品對應的 spec 與 pet_size 列表
+  productSelect.addEventListener('change', () => {
+    const prod = sheetProducts.find((p) => p.name === productSelect.value);
     if (!prod) {
-      datalist.innerHTML = '';
-      hintBox.textContent = '選擇商品後將顯示目前盤點量與各 Spec 剩餘數。';
+      specSelect.innerHTML = '<option value="">請先選擇商品</option>';
+      sizeSelect.innerHTML = '<option value="">請先選擇商品</option>';
+      specSelect.disabled = true;
+      sizeSelect.disabled = true;
+      hintBox.textContent = '選擇商品後將顯示盤點庫存與各規格參考剩餘數。';
       return;
     }
 
-    datalist.innerHTML = prod.specOptions.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
-    specInput.value = prod.specOptions[0] || '單一規格';
+    specSelect.innerHTML = prod.specList
+      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .join('');
+    specSelect.disabled = false;
 
-    const row = computedAlertRows.find((r) => r.prod.sku === prod.sku);
-    const availText = row && row.availableQty !== null ? row.availableQty : '未填盤點量';
-    const specSummary = row && row.specDetails.length
-      ? row.specDetails.map((s) => `${s.spec}:剩${s.remaining}`).join('、')
-      : (prod.rawSpecNote || '無');
+    sizeSelect.innerHTML = prod.petSizeList
+      .map((z) => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`)
+      .join('');
+    sizeSelect.disabled = false;
+
+    const alertRow = computedAlertRows.find((r) => r.prod.name === prod.name);
+    const availText = alertRow && alertRow.availableQty !== null ? alertRow.availableQty : '未填盤點量';
+    const specSummary = alertRow && alertRow.specDetails.length
+      ? alertRow.specDetails.map((s) => `${s.spec}:剩${s.remaining}`).join('、')
+      : (prod.rawSpecNote || '無備註');
     hintBox.textContent = `即時推算總可用：${availText} ｜ 各規格剩餘：${specSummary}`;
   });
 
-  document.getElementById('offline-order-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const prod = sheetProducts.find((p) => p.sku === skuSelect.value);
+  // 上方「重新填寫」：僅重置品項輸入區，保留業務姓名與下方暫存列
+  document.getElementById('off-reset-entry-btn').addEventListener('click', resetOfflineEntryInputs);
+
+  // 上方「寫入訂單暫存列」
+  document.getElementById('off-add-item-btn').addEventListener('click', () => {
+    const prod = sheetProducts.find((p) => p.name === productSelect.value);
     if (!prod) {
-      alert('請先選擇商品');
+      alert('請先選擇叫貨商品');
+      productSelect.focus();
       return;
     }
 
-    const spec = document.getElementById('off-spec-input').value.trim() || '單一規格';
-    const qty = parseInt(document.getElementById('off-qty').value, 10);
-    const rep = document.getElementById('off-rep').value.trim();
+    const spec = specSelect.value.trim() || '單一規格';
+    const petSize = sizeSelect.value.trim() || '不限尺寸';
+    const qty = parseInt(qtyInput.value, 10);
+    if (Number.isNaN(qty) || qty <= 0) {
+      alert('叫貨數量必須為大於 0 的整數');
+      qtyInput.focus();
+      return;
+    }
+
+    // 若多列同品名含有對應規格/尺寸的專屬 SKU，自動匹配
+    const exactVariant = prod.variantSkuRows.find(
+      (r) => r.specs.includes(spec) && r.sizes.includes(petSize)
+    );
+    const resolvedSku = exactVariant ? exactVariant.sku : prod.sku;
+
+    // 防呆：偵測重複品項（同 SKU + 規格 + 尺寸）提供合併數量
+    const dupIndex = offlineDraftItems.findIndex(
+      (it) => it.sku === resolvedSku && it.spec === spec && it.pet_size === petSize
+    );
+    if (dupIndex >= 0) {
+      const target = offlineDraftItems[dupIndex];
+      const merge = confirm(
+        `暫存列已有相同品項：\n${target.product_name}｜${target.spec}｜${target.pet_size}（目前 ${target.qty} 件）\n\n點擊「確定」直接累加數量至 ${target.qty + qty} 件；點擊「取消」則不新增。`
+      );
+      if (!merge) return;
+      target.qty += qty;
+    } else {
+      offlineDraftItems.push({
+        sku: resolvedSku,
+        product_name: prod.name,
+        spec,
+        pet_size: petSize,
+        qty
+      });
+    }
+
+    renderOfflineDraftList();
+    resetOfflineEntryInputs();
+  });
+
+  // 中間暫存列右側「X」刪除（附帶防呆確認）
+  draftListEl.addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('[data-remove-draft-idx]');
+    if (!removeBtn) return;
+
+    const idx = Number(removeBtn.dataset.removeDraftIdx);
+    const item = offlineDraftItems[idx];
+    if (!item) return;
+
+    const ok = confirm(
+      `確定要刪除第 ${idx + 1} 列暫存資料嗎？\n\n` +
+      `• 商品：${item.product_name}\n` +
+      `• 規格：${item.spec}\n` +
+      `• 尺寸：${item.pet_size}\n` +
+      `• 數量：${item.qty} 件`
+    );
+    if (!ok) return;
+
+    offlineDraftItems.splice(idx, 1);
+    renderOfflineDraftList();
+  });
+
+  // 下方「送出訂單」
+  submitBtn.addEventListener('click', async () => {
+    if (!offlineDraftItems.length) {
+      alert('暫存列目前是空的，請先加入至少一項叫貨品項。');
+      return;
+    }
+
+    const salesRep = document.getElementById('off-rep').value.trim();
     const note = document.getElementById('off-note').value.trim();
+    if (!salesRep) {
+      alert('請填寫「負責業務／經辦人員」。');
+      document.getElementById('off-rep').focus();
+      return;
+    }
 
-    if (!confirm(`確認登記線下叫貨並立即扣除庫存？\n\n• 商品：${prod.name}\n• 規格：${spec}\n• 數量：${qty}\n• 業務：${rep}`)) return;
+    const totalQty = offlineDraftItems.reduce((s, it) => s + it.qty, 0);
+    const previewLines = offlineDraftItems
+      .map((it, i) => `${i + 1}. ${it.product_name}｜${it.spec}｜${it.pet_size} × ${it.qty}`)
+      .join('\n');
 
-    const btn = document.getElementById('off-submit-btn');
-    btn.disabled = true;
-    const { data, error } = await sb.rpc('admin_create_offline_order', {
-      p_sku: prod.sku,
-      p_product_name: prod.name,
-      p_spec: spec,
-      p_qty: qty,
-      p_sales_rep: rep,
+    const ok = confirm(
+      `確認送出以下業務線下叫貨單並立即扣庫？\n\n` +
+      `業務人員：${salesRep}\n` +
+      `整單備註：${note || '無'}\n\n` +
+      `${previewLines}\n\n` +
+      `合計：${offlineDraftItems.length} 項 / ${totalQty} 件`
+    );
+    if (!ok) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '送出扣庫中...';
+
+    const { data, error } = await sb.rpc('admin_create_offline_order_batch', {
+      p_items: offlineDraftItems,
+      p_sales_rep: salesRep,
       p_note: note
     });
-    btn.disabled = false;
+
+    submitBtn.textContent = '送出訂單';
 
     if (error) {
-      alert(`登記叫貨失敗：${error.message}`);
+      submitBtn.disabled = false;
+      alert(`送出叫貨單失敗：${error.message}`);
       return;
     }
 
-    alert(`已建立叫貨單 ${data.order_no} 並完成扣庫！`);
-    e.target.reset();
-    closeModal();
+    alert(`已建立叫貨單 ${data.order_no}（共 ${data.item_count} 項 / ${data.total_qty} 件）並完成扣庫！`);
+    offlineDraftItems = [];
+    document.getElementById('off-rep').value = '';
+    document.getElementById('off-note').value = '';
+    resetOfflineEntryInputs();
+    renderOfflineDraftList();
+    modal.hidden = true;
     await loadAllInventoryData();
   });
+
+  function resetOfflineEntryInputs() {
+    productSelect.value = '';
+    specSelect.innerHTML = '<option value="">請先選擇商品</option>';
+    sizeSelect.innerHTML = '<option value="">請先選擇商品</option>';
+    specSelect.disabled = true;
+    sizeSelect.disabled = true;
+    qtyInput.value = '1';
+    hintBox.textContent = '選擇商品後將顯示盤點庫存與各規格參考剩餘數。';
+  }
 }
 
-function populateOfflineProductSelect() {
-  const sel = document.getElementById('off-sku-select');
-  sel.innerHTML = '<option value="">請選擇商品...</option>' +
-    sheetProducts.map((p) => `<option value="${escapeHtml(p.sku)}">${escapeHtml(p.name)}（${escapeHtml(p.sku)}）</option>`).join('');
+function renderOfflineDraftList() {
+  const listEl = document.getElementById('off-draft-list');
+  const summaryEl = document.getElementById('off-draft-summary');
+  const submitBtn = document.getElementById('off-submit-btn');
+
+  const totalQty = offlineDraftItems.reduce((s, it) => s + it.qty, 0);
+  summaryEl.textContent = `共 ${offlineDraftItems.length} 項 / 總計 ${totalQty} 件`;
+  submitBtn.disabled = offlineDraftItems.length === 0;
+
+  if (!offlineDraftItems.length) {
+    listEl.innerHTML = '<div class="off-draft-empty">尚未加入任何叫貨品項，請於上方填寫後點擊「寫入訂單暫存列」。</div>';
+    return;
+  }
+
+  listEl.innerHTML = offlineDraftItems
+    .map((item, idx) => `
+      <div class="off-draft-row">
+        <div class="off-draft-info">
+          <strong>${idx + 1}. ${escapeHtml(item.product_name)}</strong>
+          <div class="off-draft-tags">
+            <span>規格：${escapeHtml(item.spec)}</span>
+            <span>尺寸：${escapeHtml(item.pet_size)}</span>
+          </div>
+        </div>
+        <span class="off-draft-qty">× ${item.qty}</span>
+        <button type="button" class="off-remove-btn" data-remove-draft-idx="${idx}" aria-label="刪除此列" title="刪除此列">X</button>
+      </div>
+    `)
+    .join('');
 }
 
 /* ================= 工具函式 ================= */

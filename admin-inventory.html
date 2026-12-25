@@ -312,47 +312,80 @@
     </section>
   </div>
 
-  <!-- 業務線下叫貨獨立彈窗 -->
+  <!-- 業務線下叫貨獨立彈窗（上中下三段式） -->
   <div id="offline-order-modal" class="modal-backdrop" hidden>
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="offline-modal-title">
+    <div class="modal-box is-three-part" role="dialog" aria-modal="true" aria-labelledby="offline-modal-title">
       <div class="modal-head">
         <strong id="offline-modal-title" style="font-size:16px;">登記業務線下叫貨</strong>
-        <button type="button" id="off-close-btn" class="btn-outline">✕</button>
+        <button type="button" id="off-close-btn" class="btn-outline" aria-label="關閉">✕</button>
       </div>
-      <form id="offline-order-form" class="modal-body">
-        <label class="field-stack">
-          <span>選擇商品（同步自 Google Sheet）</span>
-          <select id="off-sku-select" required>
-            <option value="">請選擇商品...</option>
-          </select>
-        </label>
 
-        <div id="off-stock-hint" class="stock-hint-box">選擇商品後將顯示目前盤點量與各 Spec 剩餘數。</div>
+      <div class="off-three-part-wrap">
+        <!-- 上：單頭業務資訊 + 填入叫貨品項 / 規格 / 尺寸 / 數量 -->
+        <div class="off-section-top">
+          <div class="off-meta-grid">
+            <label class="field-stack">
+              <span>負責業務／經辦人員 *</span>
+              <input type="text" id="off-rep" placeholder="例：王小明 / 業務A" />
+            </label>
+            <label class="field-stack">
+              <span>客戶名稱／整單備註</span>
+              <input type="text" id="off-note" placeholder="例：寵物展線下客戶、自取說明" />
+            </label>
+          </div>
 
-        <label class="field-stack">
-          <span>規格（Spec）</span>
-          <input type="text" id="off-spec-input" list="off-spec-datalist" placeholder="選擇或輸入規格（預設：單一規格）" required />
-          <datalist id="off-spec-datalist"></datalist>
-        </label>
+          <div class="off-item-grid">
+            <label class="field-stack col-span-full">
+              <span>選擇商品（工作表1 name）*</span>
+              <select id="off-product-select">
+                <option value="">載入商品中...</option>
+              </select>
+            </label>
 
-        <label class="field-stack">
-          <span>叫貨數量</span>
-          <input type="number" id="off-qty" min="1" value="1" required />
-        </label>
+            <label class="field-stack">
+              <span>規格（spec）*</span>
+              <select id="off-spec-select" disabled>
+                <option value="">請先選擇商品</option>
+              </select>
+            </label>
 
-        <label class="field-stack">
-          <span>負責業務／經辦人員</span>
-          <input type="text" id="off-rep" placeholder="例：王小明 / 業務A" required />
-        </label>
+            <label class="field-stack">
+              <span>尺寸（pet_size）*</span>
+              <select id="off-size-select" disabled>
+                <option value="">請先選擇商品</option>
+              </select>
+            </label>
 
-        <label class="field-stack">
-          <span>客戶名稱／叫貨備註</span>
-          <textarea id="off-note" rows="2" placeholder="例：寵物展線下客戶、自取或寄送說明"></textarea>
-        </label>
-      </form>
-      <div class="modal-foot">
-        <button type="button" id="off-cancel-btn" class="btn-outline">取消</button>
-        <button type="submit" form="offline-order-form" id="off-submit-btn" class="btn-solid">確認扣庫並建立叫貨單</button>
+            <label class="field-stack">
+              <span>數量 *</span>
+              <input type="number" id="off-qty" min="1" step="1" value="1" inputmode="numeric" />
+            </label>
+          </div>
+
+          <div id="off-stock-hint" class="stock-hint-box">選擇商品後將顯示盤點庫存與各規格參考剩餘數。</div>
+
+          <div class="off-top-actions">
+            <button type="button" id="off-reset-entry-btn" class="btn-outline">重新填寫</button>
+            <button type="button" id="off-add-item-btn" class="btn-solid" style="background:#0f766e;">＋ 寫入訂單暫存列</button>
+          </div>
+        </div>
+
+        <!-- 中：已寫入的訂單資料暫存列 -->
+        <div class="off-section-middle">
+          <div class="off-draft-header">
+            <span>訂單暫存列</span>
+            <span id="off-draft-summary">共 0 項 / 總計 0 件</span>
+          </div>
+          <div id="off-draft-list" class="off-draft-list">
+            <div class="off-draft-empty">尚未加入任何叫貨品項，請於上方填寫後點擊「寫入訂單暫存列」。</div>
+          </div>
+        </div>
+
+        <!-- 下：送出訂單與取消按鈕 -->
+        <div class="off-section-bottom">
+          <button type="button" id="off-cancel-btn" class="btn-outline" style="min-height:42px;padding:0 18px;">取消</button>
+          <button type="button" id="off-submit-btn" class="btn-solid" style="min-height:42px;padding:0 22px;" disabled>送出訂單</button>
+        </div>
       </div>
     </div>
   </div>

@@ -646,3 +646,135 @@
     flex-direction: column;
   }
 }
+
+/* 三段式業務線下叫貨彈窗 */
+.modal-box.is-three-part {
+  max-width: 680px;
+  max-height: 92dvh;
+}
+.off-three-part-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.off-section-top {
+  flex-shrink: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.off-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+}
+.off-item-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 0.7fr;
+  gap: 8px;
+  align-items: end;
+}
+.off-top-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.off-section-middle {
+  flex: 1;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 18px;
+  overflow: hidden;
+  background: #fff;
+}
+.off-draft-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #374151;
+}
+.off-draft-list {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+}
+.off-draft-empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: #6b7280;
+}
+.off-draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f3f4f6;
+  font-size: 13px;
+}
+.off-draft-row:last-child {
+  border-bottom: none;
+}
+.off-draft-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.off-draft-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #4b5563;
+}
+.off-draft-qty {
+  font-weight: 800;
+  color: #111827;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.off-remove-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.off-remove-btn:hover {
+  background: #fee2e2;
+}
+.off-section-bottom {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+@media (max-width: 640px) {
+  .off-three-part-wrap { overflow-y: auto; }
+  .off-section-middle { flex: none; min-height: 170px; max-height: 240px; }
+  .off-meta-grid, .off-item-grid { grid-template-columns: 1fr 1fr; }
+  .off-item-grid .col-span-full { grid-column: 1 / -1; }
+}
