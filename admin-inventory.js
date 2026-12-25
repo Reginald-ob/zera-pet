@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://gmoumuxmbbagjgwnevss.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4_-jBNZHWDD7Imp6GKkXXg_6FxxtOyP';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ================= Google Sheet 資料來源與表頭設定 ================= */
 const SHEET_CONFIG = {
@@ -46,14 +46,14 @@ let computedAlertRows = [];
 let activeAlertFilter = 'all';
 
 document.addEventListener('DOMContentLoaded', async () => {
-  currentStaff = await ZeraAuthGuard.protectPage(supabase, 'admin');
+  currentStaff = await ZeraAuthGuard.protectPage(sb, 'admin');
   if (!currentStaff) return;
 
   document.getElementById('staff-profile-badge').textContent =
     `${currentStaff.display_name} (${currentStaff.role})`;
 
   document.getElementById('backend-logout-btn').addEventListener('click', () => {
-    ZeraAuthGuard.logout(supabase);
+    ZeraAuthGuard.logout(sb);
   });
 
   initSubTabs();
@@ -81,7 +81,7 @@ async function loadAllInventoryData() {
 }
 
 async function loadBaselineSetting() {
-  const { data, error } = await supabase
+  const { data, error } = await sb
     .from('inventory_settings')
     .select('baseline_at')
     .eq('id', 1)
@@ -99,7 +99,7 @@ async function handleResetBaseline() {
   );
   if (!confirmed) return;
 
-  const { data, error } = await supabase.rpc('admin_reset_inventory_baseline');
+  const { data, error } = await sb.rpc('admin_reset_inventory_baseline');
   if (error) {
     alert(`重設失敗：${error.message}`);
     return;
@@ -110,7 +110,7 @@ async function handleResetBaseline() {
 }
 
 async function loadMovements() {
-  const { data, error } = await supabase
+  const { data, error } = await sb
     .from('inventory_movements')
     .select('*')
     .order('created_at', { ascending: false });
@@ -210,7 +210,7 @@ function initLedgerFilters() {
     const reason = prompt(`確定取消線下叫貨單「${orderNo}」並將庫存加回嗎？\n可輸入取消原因：`, '客戶取消叫貨');
     if (reason === null) return;
 
-    const { error } = await supabase.rpc('admin_cancel_offline_order', {
+    const { error } = await sb.rpc('admin_cancel_offline_order', {
       p_movement_id: moveId,
       p_reason: reason
     });
@@ -533,7 +533,7 @@ function initOfflineOrderModal() {
 
     const btn = document.getElementById('off-submit-btn');
     btn.disabled = true;
-    const { data, error } = await supabase.rpc('admin_create_offline_order', {
+    const { data, error } = await sb.rpc('admin_create_offline_order', {
       p_sku: prod.sku,
       p_product_name: prod.name,
       p_spec: spec,
